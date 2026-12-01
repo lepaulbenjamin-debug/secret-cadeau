@@ -97,8 +97,18 @@ export function IdeesPartagees({
   const miennes = useSyncExternalStore(abonner, miennesInstantane, () => VIDE);
   const [enCours, demarrer] = useTransition();
 
+  /** « Je ne suis pas Zoé » : retenu sur cet appareil, les réservations deviennent visibles. */
+  const leverVoile = () => {
+    try {
+      localStorage.setItem(clePasProprio(jetonPartage), "1");
+    } catch {}
+    window.dispatchEvent(new Event("quioffre:reservations"));
+  };
+
   const reserver = (id: string) =>
     demarrer(async () => {
+      // Réserver, c'est dire qu'on n'est pas la personne fêtée : le voile se lève.
+      if (voile) leverVoile();
       const r = await reserverIdee(jetonPartage, id, jetonAppareil());
       if (r && "erreur" in r) return alert(r.erreur);
       ecrireMiennes([...lireMiennes(), id]);
@@ -122,19 +132,14 @@ export function IdeesPartagees({
         <div className="mb-3 space-y-2 rounded-xl bg-or/20 p-3 text-sm">
           <p>
             🤫 <strong>Mode surprise</strong> : ce qui est déjà réservé est caché, pour que {prenomFete || "la personne fêtée"} ne le
-            découvre pas en ouvrant ce lien.
+            découvre pas en ouvrant ce lien. Touchez « Je m&apos;en occupe » sur un cadeau, ou affichez d&apos;abord ce qui est pris.
           </p>
           <button
             type="button"
             className="bouton !min-h-9 text-sm"
-            onClick={() => {
-              try {
-                localStorage.setItem(clePasProprio(jetonPartage), "1");
-              } catch {}
-              window.dispatchEvent(new Event("quioffre:reservations"));
-            }}
+            onClick={leverVoile}
           >
-            Je ne suis pas {prenomFete || "la personne fêtée"} : voir et réserver
+            Je ne suis pas {prenomFete || "la personne fêtée"} : voir ce qui est réservé
           </button>
         </div>
       )}
@@ -160,7 +165,7 @@ export function IdeesPartagees({
                 </div>
                 {s.prix != null && <span className="shrink-0 rounded-full bg-creme px-2.5 py-0.5 text-sm font-semibold">{euros(s.prix)}</span>}
               </div>
-              {!proprio && !voile && (
+              {!proprio && (
                 <div className="mt-2">
                   {parMoi ? (
                     <button type="button" disabled={enCours} onClick={() => annuler(s.id)} className="bouton !min-h-8 !px-3 text-sm">

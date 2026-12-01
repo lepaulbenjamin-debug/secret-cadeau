@@ -42,6 +42,7 @@ export async function creerListe(_: unknown, f: FormData): Promise<ListeCreee> {
       message: texte(f, "message", 500),
       emailProprio: email,
       surprise: f.get("surprise") === "on",
+      pourAutre: f.get("pour") === "autre",
       compteId: (await compteCourant())?.id,
       jetonProprio: nouveauJeton(),
       jetonPartage: nouveauJeton(),
@@ -62,7 +63,7 @@ export async function modifierListe(jetonProprio: string, _: Etat, f: FormData):
   if (email === null) return { erreur: "Cette adresse e-mail ne semble pas valide." };
   await prisma.liste.update({
     where: { id: liste.id },
-    data: { prenom, occasion: occasion(texte(f, "occasion", 20)), date: dateOuNull(texte(f, "date", 10)), message: texte(f, "message", 500), emailProprio: email, surprise: f.get("surprise") === "on" },
+    data: { prenom, occasion: occasion(texte(f, "occasion", 20)), date: dateOuNull(texte(f, "date", 10)), message: texte(f, "message", 500), emailProprio: email, surprise: f.get("surprise") === "on", pourAutre: f.get("pour") === "autre" },
   });
   revalidatePath(`/ma-liste/${jetonProprio}`);
   revalidatePath(`/liste/${liste.jetonPartage}`);
@@ -145,4 +146,26 @@ export async function annulerReservation(jetonPartage: string, ideeId: string, j
   });
   if (!count) return { erreur: "Seule la personne qui a réservé peut annuler, depuis son appareil." };
   revalidatePath(`/liste/${jetonPartage}`);
+}
+
+/**
+ * Le créateur d'une liste faite POUR QUELQU'UN D'AUTRE (un parent pour son
+ * enfant…) réserve depuis sa page : même réservation anonyme que les proches.
+ * Sa marque « c:<liste> » (jamais montrée) se distingue d'un jeton d'appareil.
+ */
+export async function basculerReservationCreateur(jetonProprio: string, ideeId: string): Promise<Refus> {
+  const liste = await listeProprio(jetonProprio);
+  if (!liste) return { erreur: "Cette liste n'existe plus." };
+  if (!liste.pourAutre) return { erreur: "C'est votre liste : vos proches réservent pour vous." };
+  const marque = `c:${liste.id}`;
+  const idee = await prisma.ideeListe.findFirst({ where: { id: ideeId, listeId: liste.id }, select: { jetonReserve: true } });
+  if (!idee) return { erreur: "Idée introuvable." };
+  if (idee.jetonReserve === marque) {
+    await prisma.ideeListe.updateMany({ where: { id: ideeId, jetonReserve: marque }, data: { jetonReserve: "", reserveLe: null, reserveCompteId: null } });
+  } else {
+    const { count } = await prisma.ideeListe.updateMany({ where: { id: ideeId, listeId: liste.id, jetonReserve: "" }, data: { jetonReserve: marque, reserveLe: new Date() } });
+    if (!count) return { erreur: "Quelqu'un vient de la réserver." };
+  }
+  revalidatePath(`/ma-liste/${jetonProprio}`);
+  revalidatePath(`/liste/${liste.jetonPartage}`);
 }

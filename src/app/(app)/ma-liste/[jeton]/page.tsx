@@ -2,10 +2,11 @@ import { CalendarDays, Pencil, Share2, Trash2 } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { ajouterIdeeListe, modifierIdeeListe, modifierListe, supprimerIdeeListe } from "@/app/actions-listes";
+import { ajouterIdeeListe, basculerReservationCreateur, modifierIdeeListe, modifierListe, supprimerIdeeListe } from "@/app/actions-listes";
 import { viderListe } from "@/app/actions-import";
 import { BoutonAction } from "@/components/bouton-action";
 import { ChampsSouhait } from "@/components/champs-souhait";
+import { ChoixPourQui } from "@/components/choix-pour-qui";
 import { CopierLien } from "@/components/copier-lien";
 import { Formulaire } from "@/components/formulaire";
 import { ImportListe } from "@/components/import-liste";
@@ -39,12 +40,19 @@ export default async function MaListe({ params, searchParams }: { params: Promis
   });
   if (!liste) notFound();
   // ⚠️ Mode surprise : la personne fêtée ne doit pas savoir ce qu'on lui offre. Effacé ici, avant tout affichage.
-  const reservees = new Set(liste.surprise ? [] : liste.idees.filter((i) => i.jetonReserve).map((i) => i.id));
+  // Liste faite POUR QUELQU'UN D'AUTRE : le créateur n'est pas la personne fêtée, il suit (anonymement) et réserve.
+  const suivi = liste.pourAutre || !liste.surprise;
+  const marqueCreateur = `c:${liste.id}`;
+  const etat = new Map(
+    liste.idees.map((i) => [i.id, !suivi || !i.jetonReserve ? "libre" : i.jetonReserve === marqueCreateur ? "moi" : "pris"] as const),
+  );
   for (const i of liste.idees) i.jetonReserve = "";
 
   const titre = titreListe(liste);
   const rebours = liste.date ? compteARebours(liste.date) : null;
-  const texteInvitation = `${titre} : voici ma liste d'idées cadeaux. Réservez celle que vous m'offrez, pour éviter les doublons !`;
+  const texteInvitation = liste.pourAutre
+    ? `${titre} : voici sa liste d'idées cadeaux. Réservez celle que vous offrez, pour éviter les doublons !`
+    : `${titre} : voici ma liste d'idées cadeaux. Réservez celle que vous m'offrez, pour éviter les doublons !`;
 
   return (
     <main className="space-y-6 pt-6">
@@ -52,7 +60,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
 
       <header>
         <LienRetour />
-        <p className="mt-4 text-sm font-semibold text-cerise">Ma liste de cadeaux</p>
+        <p className="mt-4 text-sm font-semibold text-cerise">{liste.pourAutre ? `La liste que vous tenez pour ${liste.prenom}` : "Ma liste de cadeaux"}</p>
         <h1 className="font-titre text-3xl font-bold">{titre}</h1>
         {liste.date && (
           <p className="mt-2 inline-flex items-center gap-1 text-sm text-doux">
@@ -77,10 +85,20 @@ export default async function MaListe({ params, searchParams }: { params: Promis
       <section className="carte">
         <h2 className="flex items-center gap-2 font-titre text-xl font-semibold"><Share2 size={20} /> Partager ma liste</h2>
         <p className="mt-1 text-sm text-doux">
-          Envoyez ce lien à vos proches : ils voient vos idées et réservent celle qu&apos;ils vous offrent.{" "}
-          {liste.surprise
-            ? "🤫 Mode surprise : vous ne saurez pas ce qui a été réservé, ni par qui."
-            : "Vous voyez ici ce qui a été réservé (mode surprise désactivé), mais jamais par qui."}
+          {liste.pourAutre ? (
+            <>
+              Envoyez ce lien aux proches : ils voient les idées et réservent celle qu&apos;ils offrent à {liste.prenom}. Vous voyez
+              ici ce qui est réservé (jamais par qui) et pouvez réserver vous aussi.
+              {liste.surprise && ` 🤫 Si ${liste.prenom} ouvre le lien partagé, les réservations lui restent cachées.`}
+            </>
+          ) : (
+            <>
+              Envoyez ce lien à vos proches : ils voient vos idées et réservent celle qu&apos;ils vous offrent.{" "}
+              {liste.surprise
+                ? "🤫 Mode surprise : vous ne saurez pas ce qui a été réservé, ni par qui."
+                : "Vous voyez ici ce qui a été réservé (mode surprise désactivé), mais jamais par qui."}
+            </>
+          )}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Partager chemin={`/liste/${liste.jetonPartage}`} texte={texteInvitation} libelle="Partager ma liste" />
@@ -90,7 +108,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
 
       <section className="carte">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-titre text-xl font-semibold">Mes idées · {liste.idees.length}</h2>
+          <h2 className="font-titre text-xl font-semibold">{liste.pourAutre ? "Les idées" : "Mes idées"} · {liste.idees.length}</h2>
           {liste.idees.length > 1 && (
             <BoutonAction
               action={viderListe.bind(null, jeton)}
@@ -108,9 +126,22 @@ export default async function MaListe({ params, searchParams }: { params: Promis
                 key={s.id}
                 s={s}
                 pied={
-                  <div className="flex items-start gap-2">
-                    {reservees.has(s.id) && (
-                      <span className="shrink-0 rounded-full bg-creme px-2.5 py-0.5 text-sm font-medium text-sapin">🎁 Réservé</span>
+                  <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                    {liste.pourAutre ? (
+                      etat.get(s.id) === "pris" ? (
+                        <span className="shrink-0 rounded-full bg-creme px-2.5 py-0.5 text-sm font-medium text-sapin">🎁 Réservé</span>
+                      ) : (
+                        <BoutonAction
+                          action={basculerReservationCreateur.bind(null, jeton, s.id)}
+                          className={etat.get(s.id) === "moi" ? "bouton !min-h-8 shrink-0 !px-3 text-sm" : "bouton bouton-discret !min-h-8 shrink-0 !px-3 text-sm"}
+                        >
+                          {etat.get(s.id) === "moi" ? "✓ Je m'en occupe — annuler" : "Je m'en occupe"}
+                        </BoutonAction>
+                      )
+                    ) : (
+                      etat.get(s.id) === "pris" && (
+                        <span className="shrink-0 rounded-full bg-creme px-2.5 py-0.5 text-sm font-medium text-sapin">🎁 Réservé</span>
+                      )
                     )}
                     <details className="flex-1">
                       <summary className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-sapin"><Pencil size={13} /> Modifier</summary>
@@ -155,6 +186,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
                 ))}
               </select>
             </div>
+            <ChoixPourQui pourAutre={liste.pourAutre} />
             <div>
               <label className="etiquette" htmlFor="prenom">Prénom</label>
               <input id="prenom" name="prenom" className="champ" defaultValue={liste.prenom} required maxLength={40} />
@@ -170,9 +202,9 @@ export default async function MaListe({ params, searchParams }: { params: Promis
             <label className="flex items-start gap-3 rounded-2xl bg-creme p-4 text-sm">
               <input type="checkbox" name="surprise" defaultChecked={liste.surprise} className="mt-0.5 size-4 shrink-0 accent-[var(--sapin)]" />
               <span>
-                <strong>🤫 Garder la surprise</strong> — vous ne saurez pas ce qui a été réservé, et le lien partagé cache les
-                réservations à qui n&apos;a pas confirmé ne pas être vous. Décochez pour voir ce qui est réservé (pratique pour
-                un mariage ou une naissance).
+                <strong>🤫 Garder la surprise</strong> — la personne fêtée ne voit pas ce qui est réservé : le lien partagé le cache
+                tant qu&apos;on n&apos;a pas confirmé ne pas être elle. Décochez pour tout montrer (pratique pour un mariage ou une
+                naissance).
               </span>
             </label>
             <div>

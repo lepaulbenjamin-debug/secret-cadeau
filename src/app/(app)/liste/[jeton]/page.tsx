@@ -29,7 +29,7 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
   if (!liste) notFound();
   const moi = await compteCourant();
   // La personne fêtée, connectée : les réservations ne quittent même pas le serveur.
-  const proprioConnecte = liste.surprise && Boolean(moi && (liste.compteId === moi.id || (liste.emailProprio && liste.emailProprio.toLowerCase() === moi.email)));
+  const proprioConnecte = liste.surprise && !liste.pourAutre && Boolean(moi && (liste.compteId === moi.id || (liste.emailProprio && liste.emailProprio.toLowerCase() === moi.email)));
   const duCompte = moi ? liste.idees.filter((i) => i.reserveCompteId === moi.id).map((i) => i.id) : [];
 
   const titre = titreListe(liste);
@@ -62,7 +62,7 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
               : `Touchez « Je m'en occupe » sur le cadeau que vous offrez : les autres éviteront le doublon.`}
         </p>
         <LienListeExterne lien={liste.listeExterne} />
-        {idees.length > 0 && <IdeesPartagees jetonPartage={jeton} idees={idees} duCompte={duCompte} proprioConnecte={proprioConnecte} surprise={liste.surprise} prenomFete={liste.prenom} />}
+        {idees.length > 0 && <IdeesPartagees jetonPartage={jeton} idees={idees} duCompte={duCompte} proprioConnecte={proprioConnecte} surprise={liste.surprise} prenomFete={liste.prenom} pourAutre={liste.pourAutre} />}
       </section>
 
       <aside className="carte text-center">

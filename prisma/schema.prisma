@@ -169,6 +169,9 @@ model Liste {
   /// Mode surprise (par défaut) : la personne fêtée ne voit pas ce qui est réservé, et le lien
   /// partagé cache les réservations tant qu'on n'a pas confirmé « je ne suis pas <prénom> ».
   surprise      Boolean   @default(true)
+  /// Créée pour quelqu'un d'autre (un enfant, des mariés…) : le créateur n'est pas la personne
+  /// fêtée. Il suit donc les réservations (anonymes) et peut réserver lui aussi.
+  pourAutre     Boolean   @default(false)
   /// Pour lui envoyer ses liens (facultatif). Visible de personne.
   emailProprio  String    @default("")
   /// Lien d'une liste tenue ailleurs (Amazon, autre site), montré aux proches.

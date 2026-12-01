@@ -76,6 +76,7 @@ export function IdeesPartagees({
   proprioConnecte = false,
   surprise = true,
   prenomFete = "",
+  pourAutre = false,
 }: {
   jetonPartage: string;
   idees: IdeePartagee[];
@@ -86,14 +87,17 @@ export function IdeesPartagees({
   /** Mode surprise : réservations cachées à qui n'a pas confirmé ne pas être la personne fêtée. */
   surprise?: boolean;
   prenomFete?: string;
+  /** Liste tenue pour quelqu'un d'autre : l'appareil du créateur est celui d'un proche, pas de la personne fêtée. */
+  pourAutre?: boolean;
 }) {
-  const proprioAppareil = useSyncExternalStore(() => () => {}, () => surprise && estProprioDe(jetonPartage), () => false);
+  const appareilCreateur = useSyncExternalStore(() => () => {}, () => estProprioDe(jetonPartage), () => false);
+  const proprioAppareil = surprise && !pourAutre && appareilCreateur;
   const proprio = proprioConnecte || proprioAppareil;
   const pasProprioRetenu = useSyncExternalStore(abonner, () => lirePasProprio(jetonPartage), () => false);
   const miennesIci = useSyncExternalStore(abonner, () => miennesInstantane().some((id) => idees.some((i) => i.id === id)), () => false);
   // Voilé : en mode surprise, tant que la personne n'a pas dit « je ne suis pas Zoé »
   // (ou déjà réservé ici, depuis cet appareil ou ce compte).
-  const voile = surprise && !proprio && !pasProprioRetenu && !miennesIci && duCompte.length === 0;
+  const voile = surprise && !proprio && !pasProprioRetenu && !miennesIci && duCompte.length === 0 && !(pourAutre && appareilCreateur);
   const miennes = useSyncExternalStore(abonner, miennesInstantane, () => VIDE);
   const [enCours, demarrer] = useTransition();
 

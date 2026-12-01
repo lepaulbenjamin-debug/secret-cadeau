@@ -6,6 +6,7 @@ import { useActionState, useEffect } from "react";
 import { creerListe, type ListeCreee } from "@/app/actions-listes";
 import { OCCASIONS, titreListe } from "@/lib/occasions";
 
+import { ChoixPourQui } from "./choix-pour-qui";
 import { garderLien } from "./memoire";
 
 export function FormulaireListe() {
@@ -29,9 +30,10 @@ export function FormulaireListe() {
           ))}
         </select>
       </div>
+      <ChoixPourQui />
       <div>
         <label className="etiquette" htmlFor="prenom">Le prénom de la personne fêtée</label>
-        <input id="prenom" name="prenom" className="champ" required maxLength={40} placeholder="Léa (vous, ou votre enfant…)" />
+        <input id="prenom" name="prenom" className="champ" required maxLength={40} placeholder="Léa" />
       </div>
       <div>
         <label className="etiquette" htmlFor="date">La date <span className="font-normal text-doux">(facultatif)</span></label>
@@ -44,9 +46,9 @@ export function FormulaireListe() {
       <label className="flex items-start gap-3 rounded-2xl bg-creme p-4 text-sm">
         <input type="checkbox" name="surprise" defaultChecked={true} className="mt-0.5 size-4 shrink-0 accent-[var(--sapin)]" />
         <span>
-          <strong>🤫 Garder la surprise</strong> — vous ne saurez pas ce qui a été réservé, et le lien partagé cache les
-          réservations à qui n&apos;a pas confirmé ne pas être vous. Décochez pour voir ce qui est réservé (pratique pour
-          un mariage ou une naissance).
+          <strong>🤫 Garder la surprise</strong> — la personne fêtée ne voit pas ce qui est réservé : le lien partagé le cache
+          tant qu&apos;on n&apos;a pas confirmé ne pas être elle. Décochez pour tout montrer (pratique pour un mariage ou une
+          naissance).
         </span>
       </label>
       <div>

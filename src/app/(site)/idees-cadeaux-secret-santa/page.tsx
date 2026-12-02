@@ -69,7 +69,7 @@ export default function Page() {
       <ul>
         <li>un mug isotherme ou une gourde ;</li>
         <li>un roman ou une bande dessinée (d&apos;après les goûts notés dans la liste) ;</li>
-        <li>un jeu de société rapide à expliquer ;</li>
+        <li>un jeu de société rapide à expliquer (voir notre <Link href="/idees-cadeaux-jeux-de-societe">conseiller de jeux de société</Link>) ;</li>
         <li>un plaid léger ou une bouillotte ;</li>
         <li>un kit pour faire pousser des herbes aromatiques ;</li>
         <li>un puzzle ;</li>

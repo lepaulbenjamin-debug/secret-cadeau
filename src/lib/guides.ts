@@ -52,7 +52,7 @@ export const GUIDES: PageSite[] = [
     chemin: "/idees-cadeaux-jeux-de-societe",
     titre: "Quel jeu de société offrir ? Notre conseiller en 5 questions",
     court: "Jeux de société",
-    description: "Trouvez le jeu de société à offrir en 5 questions : âge, nombre de joueurs, ambiance, durée et budget. Pour enfants, ados, adultes et en famille.",
+    description: "Trouvez le jeu de société à offrir en 5 questions parmi plus de 100 jeux : âge, nombre de joueurs, ambiance, durée et budget. Pour enfants, ados, adultes et en famille.",
     maj: "2026-12-02",
   },
   {

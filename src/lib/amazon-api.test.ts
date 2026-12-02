@@ -48,3 +48,17 @@ test("Amazon : le prix, quelle que soit sa forme dans offersV2", async () => {
   assert.equal(prixDe({ listings: [] }), null);
   assert.equal(prixDe(undefined), null);
 });
+
+test("Amazon : lecture d'une réponse à plusieurs articles", async () => {
+  const { lireArticles } = await import("./amazon-api");
+  const m = lireArticles({
+    itemsResult: {
+      items: [
+        { asin: "B000000001", itemInfo: { title: { displayValue: "Un" } }, images: { primary: { large: { url: "https://m.media-amazon.com/1.jpg" } } } },
+        { asin: "b000000002", itemInfo: { title: { displayValue: "Deux" } } },
+      ],
+    },
+  });
+  assert.equal(m.get("B000000001")?.image, "https://m.media-amazon.com/1.jpg");
+  assert.equal(m.get("B000000002")?.titre, "Deux");
+});

@@ -79,6 +79,12 @@ d'un lien Amazon ne peuvent venir que de son API officielle, la **Creators API**
      les premiers identifiants étaient en `2.2` pour l'Europe, également pris en charge).
 3. **Redeploy**. `AMAZON_TAG_FR` doit aussi être renseigné : l'API l'exige.
 
+Chaque nuit (3 h 40 UTC), la tâche `/api/cron/images-amazon` complète l'image des
+idées qui ont un lien Amazon mais pas d'image, dans toutes les listes (par lots de
+10, sans jamais lire les pages d'Amazon). Pour la lancer tout de suite : Vercel →
+*Settings* → *Cron Jobs* → **Run** sur cette ligne. Le bilan s'écrit dans les
+journaux (« Images Amazon : … »).
+
 En cas d'échec, les journaux Vercel (*Logs*) contiennent une ligne « Amazon Creators API : »
 qui dit quelle étape a échoué et ce qu'Amazon a répondu (sans aucun secret).
 

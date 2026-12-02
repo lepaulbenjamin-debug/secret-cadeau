@@ -186,3 +186,62 @@ export async function infosAmazon(lien: string, env: Env = process.env, fetcher:
     return null;
   }
 }
+
+/** Chaque article d'une réponse getItems, par ASIN. */
+export function lireArticles(d: unknown): Map<string, InfosAmazon> {
+  const resultat = en(d, "itemsResult") ?? en(d, "itemResults") ?? en(d, "ItemsResult");
+  const items = en(resultat, "items") ?? en(resultat, "Items");
+  const sortie = new Map<string, InfosAmazon>();
+  if (!Array.isArray(items)) return sortie;
+  for (const item of items) {
+    const asin = String(en(item, "asin") ?? en(item, "ASIN") ?? "").toUpperCase();
+    const a = lireArticle({ itemsResult: { items: [item] } });
+    if (asin && a) sortie.set(asin, a);
+  }
+  return sortie;
+}
+
+/**
+ * Jusqu'à 10 ASIN d'une même boutique en un seul appel (limite de getItems).
+ * Sert à compléter les idées déjà enregistrées (voir images-amazon.ts).
+ */
+export async function infosAmazonLot(
+  boutique: string,
+  asins: string[],
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<Map<string, InfosAmazon> | null> {
+  const tag = identifiant(boutique, env);
+  if (!amazonApiConfiguree(env) || !tag || !asins.length) return null;
+  try {
+    const acces = await jetonAcces(env, fetcher);
+    if (!acces) return null;
+    const version = versionAmazon(env);
+    const marche = `www.amazon.${boutique}`;
+    const r = await fetcher("https://creatorsapi.amazon/catalog/v1/getItems", {
+      method: "POST",
+      headers: {
+        authorization: version.startsWith("2") ? `Bearer ${acces}, Version ${version}` : `Bearer ${acces}`,
+        "content-type": "application/json",
+        "x-marketplace": marche,
+      },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        itemIds: asins.slice(0, 10),
+        itemIdType: "ASIN",
+        marketplace: marche,
+        partnerTag: tag,
+        resources: ["itemInfo.title", "images.primary.large"],
+      }),
+    });
+    if (r.status === 401) jeton = null;
+    if (!r.ok) {
+      journal(`getItems (lot de ${asins.length}) refusé :`, r.status, (await r.text().catch(() => "")).slice(0, 300));
+      return null;
+    }
+    return lireArticles(await r.json());
+  } catch (e) {
+    journal("erreur réseau :", (e as Error).message);
+    return null;
+  }
+}

@@ -35,3 +35,13 @@ test("adultes, soirée à 8, ambiance, petit budget : pas de jeu pour tout-petit
 test("sans réponse : six suggestions", () => {
   assert.equal(recommander({}).length, 6);
 });
+
+test("catalogue étoffé : plus de 100 jeux, chaque genre bien fourni", () => {
+  assert.ok(JEUX.length >= 100);
+  for (const g of ["ambiance", "strategie", "cooperatif", "enquete", "rapidite", "reflexion", "mots"] as const) {
+    assert.ok(JEUX.filter((j) => j.genres.includes(g)).length >= 8, g);
+  }
+  const r = recommander({ pour: "adulte", joueurs: 4, genre: "mots" });
+  assert.ok(r.slice(0, 3).every((s) => s.jeu.genres.includes("mots")));
+  assert.ok(recommander({ pour: "petit", joueurs: 1 }, JEUX, 50).every((s) => s.jeu.age <= 4 && s.jeu.joueurs[0] === 1));
+});

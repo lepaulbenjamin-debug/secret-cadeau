@@ -28,7 +28,7 @@ export default function Page() {
         <p>
           Pour choisir un jeu de société à offrir, partez de quatre questions : qui va jouer (âge), à combien, combien de
           temps, et quel genre de partie (rire, réfléchir, coopérer ou enquêter). Répondez-y ci-dessous : notre conseiller
-          vous propose les jeux qui conviennent, parmi des valeurs sûres que l&apos;on retrouve dans toutes les ludothèques.
+          vous propose les jeux qui conviennent, parmi plus de 100 valeurs sûres que l&apos;on retrouve dans toutes les ludothèques.
         </p>
       }
     >

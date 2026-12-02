@@ -3,7 +3,7 @@
 import { Clock, ExternalLink, Users, Wallet } from "lucide-react";
 import { useState } from "react";
 
-import { budgetTexte, GENRES, joueursTexte, recommander, type Genre, type Reponses } from "@/lib/jeux";
+import { budgetTexte, GENRES, JEUX, joueursTexte, recommander, type Genre, type Reponses } from "@/lib/jeux";
 
 type Lien = { url: string; affilie: boolean };
 
@@ -60,7 +60,12 @@ const QUESTIONS: { cle: keyof Reponses; titre: string; choix: { valeur: Reponses
 /** Cinq questions, des suggestions qui se mettent à jour à chaque réponse. */
 export function ConseillerJeux({ liens }: { liens: Record<string, Lien> }) {
   const [r, setR] = useState<Reponses>({});
-  const suggestions = recommander(r);
+  const [nombre, setNombre] = useState(6);
+  const classees = recommander(r, JEUX, Infinity);
+  // « Voir plus » n'étend qu'aux jeux qui restent pertinents (aucun critère franchement contredit).
+  const pertinentes = classees.filter((x) => x.score >= 0);
+  const toutes = pertinentes.length >= 6 ? pertinentes : classees.slice(0, 6);
+  const suggestions = toutes.slice(0, nombre);
   const repondu = Object.keys(r).length;
 
   return (
@@ -84,7 +89,10 @@ export function ConseillerJeux({ liens }: { liens: Record<string, Lien> }) {
                       name={q.cle}
                       className="sr-only"
                       checked={actif}
-                      onChange={() => setR((x) => ({ ...x, [q.cle]: c.valeur }))}
+                      onChange={() => {
+                        setR((x) => ({ ...x, [q.cle]: c.valeur }));
+                        setNombre(6);
+                      }}
                     />
                     {c.libelle}
                   </label>
@@ -94,7 +102,10 @@ export function ConseillerJeux({ liens }: { liens: Record<string, Lien> }) {
           </fieldset>
         ))}
         {repondu > 0 && (
-          <button type="button" className="text-sm text-doux underline" onClick={() => setR({})}>
+          <button type="button" className="text-sm text-doux underline" onClick={() => {
+              setR({});
+              setNombre(6);
+            }}>
             Recommencer
           </button>
         )}
@@ -140,6 +151,11 @@ export function ConseillerJeux({ liens }: { liens: Record<string, Lien> }) {
             );
           })}
         </ul>
+        {toutes.length > nombre && (
+          <button type="button" className="bouton bouton-discret mt-4 w-full" onClick={() => setNombre((n) => n + 6)}>
+            Voir plus de suggestions ({toutes.length - nombre} autre{toutes.length - nombre > 1 ? "s" : ""})
+          </button>
+        )}
       </section>
     </div>
   );

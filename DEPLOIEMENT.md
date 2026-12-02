@@ -85,6 +85,12 @@ idées qui ont un lien Amazon mais pas d'image, dans toutes les listes (par lots
 *Settings* → *Cron Jobs* → **Run** sur cette ligne. Le bilan s'écrit dans les
 journaux (« Images Amazon : … »).
 
+Chaque nuit aussi (4 h 10 UTC), `/api/cron/jeux-amazon` cherche chaque jeu du
+conseiller de jeux de société sur Amazon (rayon « Jeux et Jouets ») : fiche, image,
+et « noté 4 étoiles et plus ». Les données de plus d'un jour ne sont plus utilisées,
+comme Amazon le demande. Lancement immédiat : *Cron Jobs* → **Run** ; bilan dans les
+journaux (« Jeux Amazon : … »).
+
 En cas d'échec, les journaux Vercel (*Logs*) contiennent une ligne « Amazon Creators API : »
 qui dit quelle étape a échoué et ce qu'Amazon a répondu (sans aucun secret).
 

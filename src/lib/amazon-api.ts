@@ -245,3 +245,63 @@ export async function infosAmazonLot(
     return null;
   }
 }
+
+export type ResultatRecherche = { asin: string; titre: string; image: string };
+
+/**
+ * SearchItems : chercher des produits par mots-clés (rayon « Jeux et Jouets »
+ * pour les jeux de société). `minNote` (1 à 4) ne garde que les produits notés
+ * au moins autant d'étoiles par les clients : l'API ne donne pas la note
+ * elle-même. `null` si l'API refuse ou n'est pas configurée.
+ */
+export async function rechercherAmazon(
+  motsCles: string,
+  o: { boutique?: string; rayon?: string; nombre?: number; minNote?: number } = {},
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<ResultatRecherche[] | null> {
+  const boutique = o.boutique ?? "fr";
+  const tag = identifiant(boutique, env);
+  if (!amazonApiConfiguree(env) || !tag) return null;
+  try {
+    const acces = await jetonAcces(env, fetcher);
+    if (!acces) return null;
+    const version = versionAmazon(env);
+    const marche = `www.amazon.${boutique}`;
+    const r = await fetcher("https://creatorsapi.amazon/catalog/v1/searchItems", {
+      method: "POST",
+      headers: {
+        authorization: version.startsWith("2") ? `Bearer ${acces}, Version ${version}` : `Bearer ${acces}`,
+        "content-type": "application/json",
+        "x-marketplace": marche,
+      },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        keywords: motsCles,
+        searchIndex: o.rayon ?? "ToysAndGames",
+        itemCount: Math.min(10, Math.max(1, o.nombre ?? 3)),
+        marketplace: marche,
+        partnerTag: tag,
+        resources: ["itemInfo.title", "images.primary.large"],
+        ...(o.minNote ? { minReviewsRating: o.minNote } : {}),
+      }),
+    });
+    if (r.status === 401) jeton = null;
+    if (!r.ok) {
+      journal(`searchItems « ${motsCles} » refusé :`, r.status, (await r.text().catch(() => "")).slice(0, 300));
+      return null;
+    }
+    const d = await r.json();
+    const items = en(en(d, "searchResult") ?? en(d, "SearchResult"), "items") ?? en(en(d, "searchResult") ?? en(d, "SearchResult"), "Items");
+    if (!Array.isArray(items)) return [];
+    return items
+      .map((it) => {
+        const a = lireArticle({ itemsResult: { items: [it] } });
+        return { asin: String(en(it, "asin") ?? en(it, "ASIN") ?? "").toUpperCase(), titre: a?.titre ?? "", image: a?.image ?? "" };
+      })
+      .filter((x) => x.asin);
+  } catch (e) {
+    journal("erreur réseau :", (e as Error).message);
+    return null;
+  }
+}

@@ -166,6 +166,15 @@ bouton « Continuer avec Google » :
 Les tables `Compte`, `Session` et `JetonConnexion` se créent avec la migration
 `20261111090000_comptes`, appliquée automatiquement au déploiement.
 
+## 5 quater. La page de statistiques (`/admin`)
+
+Des chiffres globaux sur l'application (groupes, participants, idées, listes,
+comptes, créations par jour), sans aucune donnée personnelle. Pour y accéder :
+Vercel → *Environment Variables* → `ADMIN_EMAILS` = l'adresse de votre compte Qui
+Offre (plusieurs : séparées par des virgules), puis **Redeploy**. Connecté avec ce
+compte, un bouton « Statistiques de l'application » apparaît dans « Mon espace ».
+Pour tout autre visiteur, la page n'existe pas (404).
+
 ## 6. Le référencement
 
 1. **Google Search Console** (<https://search.google.com/search-console>) : ajoutez la propriété

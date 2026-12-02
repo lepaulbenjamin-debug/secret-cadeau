@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { deconnecter, supprimerCompte } from "@/app/actions-compte";
 import { BoutonAction } from "@/components/bouton-action";
 import { LiensAppareil } from "@/components/liens-appareil";
+import { estAdmin } from "@/lib/admin";
 import { monEspace } from "@/lib/compte/espace";
 import { compteCourant } from "@/lib/compte/session";
 import { compteARebours, dateLongue } from "@/lib/format";
@@ -127,6 +128,10 @@ export default async function MonEspace() {
         <Link href="/nouveau" className="bouton bouton-cerise"><Plus size={16} aria-hidden /> Organiser un tirage</Link>
         <Link href="/liste/nouvelle" className="bouton bouton-discret"><Plus size={16} aria-hidden /> Créer une liste</Link>
       </div>
+
+      {(await estAdmin()) && (
+        <Link href="/admin" className="bouton bouton-discret w-full">📊 Statistiques de l&apos;application</Link>
+      )}
 
       <section className="space-y-3 border-t border-trait pt-6 text-sm">
         <form action={deconnecter}>

@@ -79,6 +79,49 @@ type Noeud = Record<string, unknown>;
 const en = (o: unknown, ...chemin: string[]): unknown =>
   chemin.reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Noeud)[k] : undefined), o);
 
+/** Un montant : nombre, ou texte « 29,99 € » / « 29.99 » / « EUR 29.99 ». */
+function montant(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null;
+  if (typeof v !== "string") return null;
+  const t = v.replace(/[^\d,.]/g, "");
+  const m = t.match(/^(.*?)[,.](\d{1,2})$/);
+  const n = m ? Number(`${m[1].replace(/[,.]/g, "") || "0"}.${m[2]}`) : Number(t.replace(/[,.]/g, ""));
+  return Number.isFinite(n) && n > 0 && n < 1_000_000 ? n : null;
+}
+
+/**
+ * Le prix dans `offersV2`. La documentation ne détaille pas sa forme : on
+ * essaie les chemins connus (price.money.amount, price.amount, displayAmount),
+ * puis le premier « amount » trouvé dans la première offre.
+ */
+export function prixDe(offres: unknown): number | null {
+  const listes = en(offres, "listings") ?? en(offres, "Listings");
+  const premiere = Array.isArray(listes) ? listes[0] : null;
+  if (!premiere) return null;
+  for (const chemin of [
+    ["price", "money", "amount"],
+    ["price", "amount"],
+    ["price", "money", "displayAmount"],
+    ["price", "displayAmount"],
+    ["Price", "Amount"],
+    ["Price", "DisplayAmount"],
+  ]) {
+    const v = montant(en(premiere, ...chemin));
+    if (v != null) return v;
+  }
+  // Dernier recours : le premier champ « amount » (sans tenir compte de la casse) dans l'offre.
+  const pile: unknown[] = [premiere];
+  while (pile.length) {
+    const o = pile.shift();
+    if (!o || typeof o !== "object") continue;
+    for (const [k, v] of Object.entries(o as Noeud)) {
+      if (/^amount$/i.test(k) && montant(v) != null) return montant(v);
+      if (v && typeof v === "object") pile.push(v);
+    }
+  }
+  return null;
+}
+
 /** Lit la réponse de getItems (les deux orthographes vues dans la documentation). */
 export function lireArticle(d: unknown): InfosAmazon | null {
   const resultat = en(d, "itemsResult") ?? en(d, "itemResults") ?? en(d, "ItemsResult");
@@ -89,9 +132,7 @@ export function lireArticle(d: unknown): InfosAmazon | null {
   const image = String(
     en(item, "images", "primary", "large", "url") ?? en(item, "images", "primary", "medium", "url") ?? en(item, "images", "primary", "small", "url") ?? "",
   );
-  const offres = en(item, "offersV2", "listings");
-  const prixBrut = Array.isArray(offres) ? (en(offres[0], "price", "money", "amount") ?? en(offres[0], "price", "amount")) : undefined;
-  const prix = typeof prixBrut === "number" && prixBrut > 0 ? Math.round(prixBrut * 100) / 100 : null;
+  const prix = prixDe(en(item, "offersV2") ?? en(item, "OffersV2") ?? en(item, "offers"));
   if (!titre) return null;
   return { titre: titre.slice(0, 120), image: image.startsWith("https://") ? image : "", prix };
 }
@@ -134,6 +175,11 @@ export async function infosAmazon(lien: string, env: Env = process.env, fetcher:
     const d = await r.json();
     const article = lireArticle(d);
     if (!article) journal(`getItems ${asin} : réponse sans titre lisible`, JSON.stringify(d).slice(0, 300));
+    // Diagnostic : où est (ou n'est pas) le prix dans la réponse.
+    else if (article.prix == null) {
+      const item = (en(en(d, "itemsResult") ?? en(d, "itemResults"), "items") as unknown[] | undefined)?.[0];
+      journal(`getItems ${asin} : prix absent`, JSON.stringify(en(item, "offersV2") ?? Object.keys((item as Noeud) ?? {})).slice(0, 400));
+    }
     return article;
   } catch (e) {
     journal("erreur réseau :", (e as Error).message);

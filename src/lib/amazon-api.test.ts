@@ -37,3 +37,14 @@ test("Amazon : identifiants 2.x (Cognito, formulaire, Version dans l'en-tête)",
   assert.match(String(appels[0].init?.body), /client_id=i&/);
   assert.equal((appels[1].init?.headers as Record<string, string>).authorization, "Bearer t2, Version 2.2");
 });
+
+test("Amazon : le prix, quelle que soit sa forme dans offersV2", async () => {
+  const { prixDe } = await import("./amazon-api");
+  assert.equal(prixDe({ listings: [{ price: { money: { amount: 29.99, currency: "EUR" } } }] }), 29.99);
+  assert.equal(prixDe({ listings: [{ price: { amount: 12.5 } }] }), 12.5);
+  assert.equal(prixDe({ listings: [{ price: { money: { displayAmount: "34,90 €" } } }] }), 34.9);
+  assert.equal(prixDe({ listings: [{ price: { amount: "19.99" } }] }), 19.99);
+  assert.equal(prixDe({ listings: [{ price: { savings: {}, money: { Amount: 45 } } }] }), 45);
+  assert.equal(prixDe({ listings: [] }), null);
+  assert.equal(prixDe(undefined), null);
+});

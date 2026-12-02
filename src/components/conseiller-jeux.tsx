@@ -1,11 +1,11 @@
 "use client";
 
-import { Clock, ExternalLink, Users, Wallet } from "lucide-react";
+import { Award, Clock, ExternalLink, Star, Users, Wallet } from "lucide-react";
 import { useState } from "react";
 
 import { budgetTexte, GENRES, JEUX, joueursTexte, recommander, type Genre, type Reponses } from "@/lib/jeux";
 
-type Lien = { url: string; affilie: boolean };
+type Infos = { url: string; affilie: boolean; image: string; bienNote: boolean };
 
 const QUESTIONS: { cle: keyof Reponses; titre: string; choix: { valeur: Reponses[keyof Reponses]; libelle: string }[] }[] = [
   {
@@ -58,10 +58,11 @@ const QUESTIONS: { cle: keyof Reponses; titre: string; choix: { valeur: Reponses
 ];
 
 /** Cinq questions, des suggestions qui se mettent à jour à chaque réponse. */
-export function ConseillerJeux({ liens }: { liens: Record<string, Lien> }) {
+export function ConseillerJeux({ infos }: { infos: Record<string, Infos> }) {
   const [r, setR] = useState<Reponses>({});
   const [nombre, setNombre] = useState(6);
-  const classees = recommander(r, JEUX, Infinity);
+  const bienNotes = new Set(Object.entries(infos).filter(([, i]) => i.bienNote).map(([id]) => id));
+  const classees = recommander(r, JEUX, Infinity, bienNotes);
   // « Voir plus » n'étend qu'aux jeux qui restent pertinents (aucun critère franchement contredit).
   const pertinentes = classees.filter((x) => x.score >= 0);
   const toutes = pertinentes.length >= 6 ? pertinentes : classees.slice(0, 6);
@@ -121,10 +122,24 @@ export function ConseillerJeux({ liens }: { liens: Record<string, Lien> }) {
         )}
         <ul className="mt-4 grid gap-3 sm:grid-cols-2">
           {suggestions.map(({ jeu }) => {
-            const l = liens[jeu.id];
+            const l = infos[jeu.id];
             return (
               <li key={jeu.id} className="carte flex flex-col gap-2">
-                <p className="font-titre text-lg font-semibold">{jeu.nom}</p>
+                <div className="flex items-start gap-3">
+                  {l?.image && (
+                    // eslint-disable-next-line @next/next/no-img-element -- image servie par Amazon (API officielle), rafraîchie chaque nuit
+                    <img src={l.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-20 shrink-0 rounded-lg border border-trait bg-white object-contain p-1" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-titre text-lg font-semibold">{jeu.nom}</p>
+                    {jeu.distinction && (
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-sapin"><Award size={13} aria-hidden /> {jeu.distinction}</p>
+                    )}
+                    {l?.bienNote && (
+                      <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-sapin"><Star size={13} aria-hidden /> Noté 4 étoiles et plus sur Amazon</p>
+                    )}
+                  </div>
+                </div>
                 <p className="text-sm">{jeu.pitch}</p>
                 <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-doux">
                   <span className="inline-flex items-center gap-1"><Users size={13} aria-hidden /> {joueursTexte(jeu)}</span>

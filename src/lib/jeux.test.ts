@@ -22,7 +22,8 @@ test("conditions : nombre de joueurs et âge", () => {
 
 test("à deux, stratégie : les jeux pour deux en tête", () => {
   const r = recommander({ pour: "adulte", joueurs: 2, genre: "strategie" });
-  assert.equal(r[0].jeu.id, "7-wonders-duel");
+  assert.ok(r.every((x) => accepteJoueurs(x.jeu, 2) && x.jeu.genres.includes("strategie")));
+  assert.ok(r.slice(0, 3).some((x) => x.jeu.id === "7-wonders-duel"));
 });
 
 test("adultes, soirée à 8, ambiance, petit budget : pas de jeu pour tout-petits", () => {
@@ -44,4 +45,15 @@ test("catalogue étoffé : plus de 100 jeux, chaque genre bien fourni", () => {
   const r = recommander({ pour: "adulte", joueurs: 4, genre: "mots" });
   assert.ok(r.slice(0, 3).every((s) => s.jeu.genres.includes("mots")));
   assert.ok(recommander({ pour: "petit", joueurs: 1 }, JEUX, 50).every((s) => s.jeu.age <= 4 && s.jeu.joueurs[0] === 1));
+});
+
+test("jeux primés et bien notés : remontent à critères égaux", () => {
+  const q = { pour: "famille", joueurs: 4, genre: "cooperatif" } as const;
+  const sans = recommander(q, JEUX, 50);
+  // Le dernier des jeux coopératifs proposés, noté 4 étoiles et plus : il gagne des places.
+  const cible = [...sans].reverse().find((x) => x.jeu.genres[0] === "cooperatif" && !x.jeu.distinction)!.jeu.id;
+  const avec = recommander(q, JEUX, 50, new Set([cible]));
+  const rang = (l: typeof sans) => l.findIndex((x) => x.jeu.id === cible);
+  assert.ok(rang(avec) < rang(sans), cible);
+  assert.ok(JEUX.filter((j) => j.distinction).length >= 15);
 });

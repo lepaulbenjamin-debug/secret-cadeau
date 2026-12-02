@@ -4,9 +4,9 @@ import Link from "next/link";
 import { ConseillerJeux } from "@/components/conseiller-jeux";
 import { AppelAction, Article } from "@/components/site/article";
 import { Faq } from "@/components/site/faq";
-import { lienAffiche } from "@/lib/affiliation";
 import { guide } from "@/lib/guides";
-import { budgetTexte, GENRES, JEUX, joueursTexte, lienRecherche, type Genre } from "@/lib/jeux";
+import { budgetTexte, GENRES, JEUX, joueursTexte, type Genre } from "@/lib/jeux";
+import { infosJeux } from "@/lib/jeux-amazon";
 
 const page = guide("/idees-cadeaux-jeux-de-societe");
 
@@ -17,10 +17,15 @@ export const metadata: Metadata = {
   openGraph: { title: page.titre, description: page.description, url: page.chemin, type: "article" },
 };
 
-// Les liens portent notre identifiant Partenaires (posé ici, à la construction de la page).
-const LIENS = Object.fromEntries(JEUX.map((j) => [j.id, lienAffiche(lienRecherche(j))]));
+/**
+ * Images, fiches et notes viennent de l'API Amazon (tâche de nuit, jeux-amazon.ts) :
+ * la page se reconstruit toutes les heures pour les suivre.
+ */
+export const revalidate = 3600;
 
-export default function Page() {
+export default async function Page() {
+  // Les liens portent notre identifiant Partenaires : la fiche du jeu si on la connaît, une recherche sinon.
+  const LIENS = await infosJeux();
   return (
     <Article
       page={page}
@@ -32,7 +37,7 @@ export default function Page() {
         </p>
       }
     >
-      <ConseillerJeux liens={LIENS} />
+      <ConseillerJeux infos={LIENS} />
 
       <h2>Nos jeux de société par genre</h2>
       <p>
@@ -48,7 +53,7 @@ export default function Page() {
                 <a href={LIENS[j.id].url} target="_blank" rel={LIENS[j.id].affilie ? "sponsored noopener nofollow" : "noopener noreferrer nofollow"}>
                   <strong>{j.nom}</strong>
                 </a>{" "}
-                ({joueursTexte(j)}, dès {j.age} ans, {j.duree} min, {budgetTexte(j.budget)}) : {j.pitch}
+                ({joueursTexte(j)}, dès {j.age} ans, {j.duree} min, {budgetTexte(j.budget)}{j.distinction ? `, ${j.distinction}` : ""}) : {j.pitch}
               </li>
             ))}
           </ul>

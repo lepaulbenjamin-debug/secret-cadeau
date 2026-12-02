@@ -279,3 +279,15 @@ model JetonConnexion {
 
   @@index([email])
 }
+
+/// Ce que l'API officielle d'Amazon dit d'un jeu du conseiller (src/lib/jeux.ts) :
+/// sa fiche (ASIN), son image, et s'il est noté 4 étoiles ou plus. Rafraîchi chaque
+/// nuit : Amazon demande de ne pas garder images et fiches plus d'un jour.
+model JeuAmazon {
+  id       String   @id
+  asin     String
+  image    String   @default("")
+  titre    String   @default("")
+  bienNote Boolean  @default(false)
+  majLe    DateTime @updatedAt
+}

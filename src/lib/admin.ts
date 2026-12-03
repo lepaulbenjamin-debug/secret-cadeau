@@ -2,19 +2,26 @@ import "server-only";
 
 import { Prisma } from "@prisma/client";
 
+import { empreinte } from "./compte/secret";
 import { compteCourant } from "./compte/session";
 import { prisma } from "./prisma";
 
 /**
- * Les administrateurs : les adresses de ADMIN_EMAILS (séparées par des virgules),
- * connectées avec leur compte. Sans la variable, personne. L'adresse n'est
- * jamais écrite dans le code.
+ * Le propriétaire du site, par l'EMPREINTE (SHA-256) de son adresse : le dépôt
+ * est public, l'adresse n'y est donc jamais écrite en clair.
+ */
+const ADMINS_PAR_EMPREINTE = new Set(["5c2de223cc4366aaaccb5f3a270955a3ea656f99214c38af64ff6d9993a6277d"]);
+
+/**
+ * Les administrateurs : le propriétaire (ci-dessus), plus les adresses de
+ * ADMIN_EMAILS (séparées par des virgules), connectés avec leur compte.
  */
 export async function estAdmin(): Promise<boolean> {
-  const liste = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (!liste.length) return false;
   const moi = await compteCourant();
-  return Boolean(moi && liste.includes(moi.email));
+  if (!moi) return false;
+  if (ADMINS_PAR_EMPREINTE.has(empreinte(moi.email))) return true;
+  const liste = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return liste.includes(moi.email);
 }
 
 const JOUR = 24 * 3600 * 1000;

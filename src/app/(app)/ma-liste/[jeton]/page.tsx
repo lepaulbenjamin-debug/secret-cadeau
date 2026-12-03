@@ -17,7 +17,7 @@ import { SeSouvenir } from "@/components/se-souvenir";
 import { Souhait } from "@/components/souhait";
 import { SupprimerListe } from "@/components/supprimer-liste";
 import { LienRetour } from "@/components/lien-retour";
-import { compteARebours, dateLongue } from "@/lib/format";
+import { compteARebours, dateLongue, euros } from "@/lib/format";
 import { OCCASIONS, titreListe } from "@/lib/occasions";
 import { ordonner } from "@/lib/idees";
 import { prisma } from "@/lib/prisma";
@@ -37,7 +37,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
   const liste = await prisma.liste.findUnique({
     where: { jetonProprio: jeton },
     // `jetonReserve` ne sert qu'à savoir si c'est réservé (liste SANS mode surprise) ; il n'est jamais affiché.
-    include: { idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true } } },
+    include: { idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true, aPlusieurs: true, participations: { select: { montant: true } } } } },
   });
   if (!liste) notFound();
   // ⚠️ Mode surprise : la personne fêtée ne doit pas savoir ce qu'on lui offre. Effacé ici, avant tout affichage.
@@ -47,6 +47,8 @@ export default async function MaListe({ params, searchParams }: { params: Promis
   const etat = new Map(
     liste.idees.map((i) => [i.id, !suivi || !i.jetonReserve ? "libre" : i.jetonReserve === marqueCreateur ? "moi" : "pris"] as const),
   );
+  // Cadeaux à plusieurs : le total promis, seulement si le créateur a le droit de suivre.
+  const promis = new Map(liste.idees.filter((i) => i.aPlusieurs && i.prix != null).map((i) => [i.id, suivi ? i.participations.reduce((t, x) => t + x.montant, 0) : null]));
   for (const i of liste.idees) i.jetonReserve = "";
 
   const titre = titreListe(liste);
@@ -128,6 +130,11 @@ export default async function MaListe({ params, searchParams }: { params: Promis
                 s={s}
                 pied={
                   <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                    {promis.has(s.id) && (
+                      <span className="shrink-0 rounded-full bg-creme px-2.5 py-0.5 text-sm font-medium">
+                        🤝 À plusieurs{promis.get(s.id) != null && s.prix != null ? ` · ${euros(promis.get(s.id)!)} promis sur ${euros(s.prix)}` : ""}
+                      </span>
+                    )}
                     {liste.pourAutre ? (
                       etat.get(s.id) === "pris" ? (
                         <span className="shrink-0 rounded-full bg-creme px-2.5 py-0.5 text-sm font-medium text-sapin">🎁 Réservé</span>
@@ -148,7 +155,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
                       <summary className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-sapin"><Pencil size={13} /> Modifier</summary>
                       <div className="mt-3">
                         <Formulaire key={`modif-${s.id}`} action={modifierIdeeListe.bind(null, jeton, s.id)} bouton="Enregistrer">
-                          <ChampsSouhait v={s} id={s.id} jeton={jeton} />
+                          <ChampsSouhait v={s} id={s.id} jeton={jeton} plusieurs />
                         </Formulaire>
                       </div>
                     </details>
@@ -168,7 +175,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
         <div className="mt-4 rounded-2xl bg-creme p-4">
           <h3 className="mb-3 font-semibold text-sapin">+ Ajouter une idée</h3>
           <Formulaire key="ajout" action={ajouterIdeeListe.bind(null, jeton)} bouton="Ajouter à ma liste" vider>
-            <ChampsSouhait id="nouveau" jeton={jeton} />
+            <ChampsSouhait id="nouveau" jeton={jeton} plusieurs />
           </Formulaire>
         </div>
         <ImportListe jeton={jeton} listeExterne={liste.listeExterne} />

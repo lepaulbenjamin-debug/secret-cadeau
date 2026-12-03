@@ -1,9 +1,9 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
-import { useSyncExternalStore, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 
-import { annulerReservation, reserverIdee } from "@/app/actions-listes";
+import { annulerReservation, participer, reserverIdee, retirerParticipation } from "@/app/actions-listes";
 
 import { estProprioDe, jetonAppareil } from "./memoire";
 import { EnteteRubrique, MarquesIdee } from "./souhait";
@@ -21,6 +21,8 @@ export type IdeePartagee = {
   coupDeCoeur: boolean;
   occasionOk: boolean;
   entete: string | null;
+  /** Cadeau à plusieurs : total déjà promis par les proches (null : cadeau classique). */
+  collecte: number | null;
   /** Réservé par quelqu'un (on ne sait jamais qui). */
   reserve: boolean;
 };
@@ -55,6 +57,103 @@ const miennesInstantane = () => {
   return cache.ids;
 };
 const VIDE: string[] = [];
+
+/* Mes participations aux cadeaux à plusieurs, retenues sur l'appareil : { idée: montant }. */
+const CLE_PARTS = "quioffre:participations";
+function lireParts(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_PARTS) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+function ecrireParts(p: Record<string, number>) {
+  try {
+    localStorage.setItem(CLE_PARTS, JSON.stringify(p));
+  } catch {}
+  window.dispatchEvent(new Event("quioffre:reservations"));
+}
+let cacheParts = { brut: "", parts: {} as Record<string, number> };
+const partsInstantane = () => {
+  const brut = JSON.stringify(lireParts());
+  if (brut !== cacheParts.brut) cacheParts = { brut, parts: JSON.parse(brut) };
+  return cacheParts.parts;
+};
+const AUCUNE: Record<string, number> = {};
+
+/** Un cadeau à plusieurs : la jauge, « Je participe », et le retrait de sa participation. */
+function Collecte({ jetonPartage, id, prix, total, voile, auClic }: { jetonPartage: string; id: string; prix: number; total: number; voile: boolean; auClic: () => void }) {
+  const parts = useSyncExternalStore(abonner, partsInstantane, () => AUCUNE);
+  const mienne = parts[id] ?? 0;
+  const [ouvert, setOuvert] = useState(false);
+  const [montant, setMontant] = useState("");
+  const [enCours, demarrer] = useTransition();
+  const manque = Math.max(0, Math.round((prix - total) * 100) / 100);
+  const complet = manque <= 0;
+
+  const envoyer = () =>
+    demarrer(async () => {
+      const r = await participer(jetonPartage, id, montant, jetonAppareil());
+      if ("erreur" in r) return alert(r.erreur);
+      ecrireParts({ ...lireParts(), [id]: r.montant });
+      setOuvert(false);
+      setMontant("");
+    });
+  const retirer = () =>
+    demarrer(async () => {
+      const r = await retirerParticipation(jetonPartage, id, jetonAppareil());
+      if (r && "erreur" in r) return alert(r.erreur);
+      const reste = { ...lireParts() };
+      delete reste[id];
+      ecrireParts(reste);
+    });
+
+  return (
+    <div className="space-y-2 rounded-xl bg-creme p-3 text-sm">
+      <p className="font-semibold">🤝 Cadeau à plusieurs</p>
+      {!voile && (
+        <>
+          <div className="h-2 overflow-hidden rounded-full bg-trait" role="progressbar" aria-valuemin={0} aria-valuemax={prix} aria-valuenow={Math.min(total, prix)}>
+            <div className="h-full rounded-full bg-sapin" style={{ width: `${Math.min(100, (total / prix) * 100)}%` }} />
+          </div>
+          <p className="text-doux">{complet ? "🎉 Entièrement financé" : `${euros(total)} réunis sur ${euros(prix)} · il manque ${euros(manque)}`}</p>
+        </>
+      )}
+      {mienne > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-medium text-sapin">✓ Vous participez pour {euros(mienne)}</span>
+          <button type="button" disabled={enCours} onClick={retirer} className="text-doux underline">Retirer ma participation</button>
+        </p>
+      ) : ouvert ? (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (montant.trim()) envoyer();
+          }}
+        >
+          <input autoFocus value={montant} onChange={(e) => setMontant(e.target.value)} inputMode="decimal" maxLength={8} placeholder="20" aria-label="Montant de votre participation, en euros" className="champ !w-24 !py-1.5" />
+          <span>€</span>
+          <button type="submit" disabled={enCours || !montant.trim()} className="bouton !min-h-9 !px-3 text-sm">Valider</button>
+        </form>
+      ) : (
+        !complet && (
+          <button
+            type="button"
+            className="bouton bouton-discret !min-h-8 !px-3 text-sm"
+            onClick={() => {
+              auClic();
+              setOuvert(true);
+            }}
+          >
+            Je participe
+          </button>
+        )
+      )}
+      <p className="text-xs text-doux">Anonyme. Aucun paiement ici : chacun règle sa part entre proches.</p>
+    </div>
+  );
+}
 
 /** « Je ne suis pas Zoé » : retenu sur l'appareil, pour cette liste. */
 const clePasProprio = (j: string) => `quioffre:pas-proprio:${j}`;
@@ -177,7 +276,9 @@ export function IdeesPartagees({
               </div>
               {!proprio && (
                 <div className="mt-2">
-                  {parMoi ? (
+                  {s.collecte != null && s.prix != null ? (
+                    <Collecte jetonPartage={jetonPartage} id={s.id} prix={s.prix} total={s.collecte} voile={voile} auClic={() => voile && leverVoile()} />
+                  ) : parMoi ? (
                     <button type="button" disabled={enCours} onClick={() => annuler(s.id)} className="bouton !min-h-8 !px-3 text-sm">
                       ✓ Je m&apos;en occupe — annuler
                     </button>

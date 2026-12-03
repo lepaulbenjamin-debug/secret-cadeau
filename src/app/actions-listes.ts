@@ -11,7 +11,7 @@ import { compteCourant } from "@/lib/compte/session";
 import { prisma } from "@/lib/prisma";
 import { signalerIdeesDeListe } from "@/lib/push-serveur";
 import { envoyerBienvenueListe } from "@/lib/rappels-serveur";
-import { dateOuNull, emailFacultatif, lireIdee, texte } from "@/lib/saisie";
+import { dateOuNull, emailFacultatif, lireIdee, prixPositif, texte } from "@/lib/saisie";
 
 /**
  * Les listes de cadeaux hors Secret Santa (anniversaire, naissance…).
@@ -76,7 +76,7 @@ export async function ajouterIdeeListe(jetonProprio: string, _: Etat, f: FormDat
   const idee = await lireIdee(f);
   if (!idee.titre) return { erreur: "Quel cadeau ?" };
   if ((await prisma.ideeListe.count({ where: { listeId: liste.id } })) >= MAX_IDEES) return { erreur: `${MAX_IDEES} idées au maximum.` };
-  await prisma.ideeListe.create({ data: { ...idee, listeId: liste.id } });
+  await prisma.ideeListe.create({ data: { ...idee, aPlusieurs: f.get("aPlusieurs") === "on" && idee.prix != null, listeId: liste.id } });
   // Rattachée à des tirages : leurs Pères Noël secrets sont prévenus (sans nom).
   after(() => signalerIdeesDeListe(liste.id, 1));
   revalidatePath(`/ma-liste/${jetonProprio}`);
@@ -88,7 +88,7 @@ export async function modifierIdeeListe(jetonProprio: string, ideeId: string, _:
   if (!liste) return { erreur: "Cette liste n'existe plus." };
   const idee = await lireIdee(f);
   if (!idee.titre) return { erreur: "Quel cadeau ?" };
-  const { count } = await prisma.ideeListe.updateMany({ where: { id: ideeId, listeId: liste.id }, data: idee });
+  const { count } = await prisma.ideeListe.updateMany({ where: { id: ideeId, listeId: liste.id }, data: { ...idee, aPlusieurs: f.get("aPlusieurs") === "on" && idee.prix != null } });
   if (!count) return { erreur: "Idée introuvable." };
   revalidatePath(`/ma-liste/${jetonProprio}`);
   return { ok: "Modifié." };
@@ -124,8 +124,9 @@ export async function reserverIdee(jetonPartage: string, ideeId: string, jetonAp
   const liste = await prisma.liste.findUnique({ where: { jetonPartage } });
   if (!liste) return { erreur: "Cette liste n'existe plus." };
   // Conditionnel : deux proches qui touchent « réserver » à la même seconde ne s'écrasent pas.
+  // Un cadeau à plusieurs déjà entamé ne se réserve plus en entier.
   const { count } = await prisma.ideeListe.updateMany({
-    where: { id: ideeId, listeId: liste.id, jetonReserve: "" },
+    where: { id: ideeId, listeId: liste.id, jetonReserve: "", participations: { none: {} } },
     data: { jetonReserve: jetonAppareil, reserveLe: new Date(), reserveCompteId: (await compteCourant())?.id ?? null },
   });
   if (!count) return { erreur: "Quelqu'un vient de la réserver." };
@@ -163,9 +164,54 @@ export async function basculerReservationCreateur(jetonProprio: string, ideeId: 
   if (idee.jetonReserve === marque) {
     await prisma.ideeListe.updateMany({ where: { id: ideeId, jetonReserve: marque }, data: { jetonReserve: "", reserveLe: null, reserveCompteId: null } });
   } else {
-    const { count } = await prisma.ideeListe.updateMany({ where: { id: ideeId, listeId: liste.id, jetonReserve: "" }, data: { jetonReserve: marque, reserveLe: new Date() } });
+    const { count } = await prisma.ideeListe.updateMany({ where: { id: ideeId, listeId: liste.id, jetonReserve: "", participations: { none: {} } }, data: { jetonReserve: marque, reserveLe: new Date() } });
     if (!count) return { erreur: "Quelqu'un vient de la réserver." };
   }
   revalidatePath(`/ma-liste/${jetonProprio}`);
   revalidatePath(`/liste/${liste.jetonPartage}`);
+}
+
+/* ───────────────────────────── Cadeau à plusieurs ───────────────────────────── */
+
+/** Marque d'une idée entièrement financée : elle s'affiche « Déjà réservé » partout. */
+const COLLECTE = "collecte:complete";
+
+/**
+ * « Je participe pour 20 € » à un cadeau à plusieurs. Anonyme, une participation
+ * par appareil et par idée (la suivante la remplace), plafonnée à ce qui manque.
+ * Aucun argent ne passe par le site : c'est un engagement entre proches.
+ */
+export async function participer(jetonPartage: string, ideeId: string, montantBrut: string, jetonAppareil: string): Promise<{ erreur: string } | { montant: number }> {
+  if (!JETON_APPAREIL.test(jetonAppareil)) return { erreur: "Participation impossible depuis ce navigateur." };
+  const montant = prixPositif(String(montantBrut).slice(0, 15));
+  if (!montant) return { erreur: "Indiquez un montant, par exemple 20." };
+  const idee = await prisma.ideeListe.findFirst({
+    where: { id: String(ideeId), liste: { jetonPartage } },
+    select: { id: true, prix: true, aPlusieurs: true, jetonReserve: true, participations: { select: { montant: true, jeton: true } } },
+  });
+  if (!idee || !idee.aPlusieurs || idee.prix == null) return { erreur: "Cette idée n'est pas un cadeau à plusieurs." };
+  if (idee.jetonReserve && idee.jetonReserve !== COLLECTE) return { erreur: "Quelqu'un a déjà réservé ce cadeau en entier." };
+  const desAutres = idee.participations.filter((p) => p.jeton !== jetonAppareil).reduce((t, p) => t + p.montant, 0);
+  const manque = Math.round((idee.prix - desAutres) * 100) / 100;
+  if (manque <= 0) return { erreur: "Ce cadeau est déjà entièrement financé." };
+  const retenu = Math.min(montant, manque);
+  await prisma.participation.upsert({
+    where: { ideeId_jeton: { ideeId: idee.id, jeton: jetonAppareil } },
+    create: { ideeId: idee.id, jeton: jetonAppareil, montant: retenu },
+    update: { montant: retenu },
+  });
+  await prisma.ideeListe.update({ where: { id: idee.id }, data: retenu >= manque ? { jetonReserve: COLLECTE, reserveLe: new Date() } : { jetonReserve: "", reserveLe: null } });
+  revalidatePath(`/liste/${jetonPartage}`);
+  return { montant: retenu };
+}
+
+export async function retirerParticipation(jetonPartage: string, ideeId: string, jetonAppareil: string): Promise<Refus> {
+  if (!JETON_APPAREIL.test(jetonAppareil)) return { erreur: "Impossible depuis ce navigateur." };
+  const idee = await prisma.ideeListe.findFirst({ where: { id: String(ideeId), liste: { jetonPartage } }, select: { id: true, jetonReserve: true } });
+  if (!idee) return { erreur: "Idée introuvable." };
+  const { count } = await prisma.participation.deleteMany({ where: { ideeId: idee.id, jeton: jetonAppareil } });
+  if (!count) return { erreur: "Seule la personne qui participe peut retirer sa participation, depuis son appareil." };
+  // Le cadeau n'est plus entièrement financé : il redevient ouvert.
+  if (idee.jetonReserve === COLLECTE) await prisma.ideeListe.update({ where: { id: idee.id }, data: { jetonReserve: "", reserveLe: null } });
+  revalidatePath(`/liste/${jetonPartage}`);
 }

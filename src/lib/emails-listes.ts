@@ -25,3 +25,22 @@ export function contenuBienvenueListe(l: { prenom: string; occasion: string; jet
   });
   return { sujet: `${titre} : vos liens`, html, texte };
 }
+
+/** « La fête approche » : rappel à ceux qui suivent la liste, trois semaines avant. */
+export function contenuRappelSuivi(l: { prenom: string; occasion: string; jetonPartage: string }, jours: number, { site }: { site: string }) {
+  const titre = titreListe(l);
+  const quand = jours <= 0 ? "c'est aujourd'hui" : jours === 1 ? "c'est demain" : `c'est dans ${jours} jours`;
+  const { html, texte } = gabaritEmail({
+    site,
+    groupe: titre,
+    bonjour: "",
+    lignes: [
+      `${titre} : ${quand} !`,
+      "Sa liste de cadeaux vous attend : réservez l'idée que vous offrez pour éviter les doublons.",
+    ],
+    boutons: [{ lien: `${site}/liste/${l.jetonPartage}`, libelle: "Voir sa liste de cadeaux", texte: "Sa liste de cadeaux" }],
+    raison: "vous suivez cette liste sur Qui Offre",
+    reglages: `${site}/liste/${l.jetonPartage}`,
+  });
+  return { sujet: `${titre} : ${quand}`, html, texte };
+}

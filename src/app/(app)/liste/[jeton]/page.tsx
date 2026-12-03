@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { basculerSuivi } from "@/app/actions-compte";
+import { BoutonAction } from "@/components/bouton-action";
 import { champsFiche, FicheCadeaux } from "@/components/fiche-cadeaux";
 import { IdeesPartagees } from "@/components/idees-partagees";
 import { compteCourant } from "@/lib/compte/session";
@@ -34,6 +36,8 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
   const moi = await compteCourant();
   // La personne fêtée, connectée : les réservations ne quittent même pas le serveur.
   const proprioConnecte = liste.surprise && !liste.pourAutre && Boolean(moi && (liste.compteId === moi.id || (liste.emailProprio && liste.emailProprio.toLowerCase() === moi.email)));
+  const suivie = moi ? Boolean(await prisma.suivi.findUnique({ where: { compteId_listeId: { compteId: moi.id, listeId: liste.id } } })) : false;
+  const estMienne = Boolean(moi && (liste.compteId === moi.id || (liste.emailProprio && liste.emailProprio.toLowerCase() === moi.email)));
   const duCompte = moi ? liste.idees.filter((i) => i.reserveCompteId === moi.id).map((i) => i.id) : [];
 
   const titre = titreListe(liste);
@@ -92,6 +96,23 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
         )}
         {idees.length > 0 && <IdeesPartagees jetonPartage={jeton} idees={idees} duCompte={duCompte} proprioConnecte={proprioConnecte} surprise={liste.surprise} prenomFete={liste.prenom} pourAutre={liste.pourAutre} />}
       </section>
+
+      {!estMienne && (
+        <section className="carte flex flex-wrap items-center gap-3 text-sm">
+          <span className="min-w-0 flex-1">
+            {suivie
+              ? "🔔 Vous suivez cette liste : elle est dans « Mon espace », et un e-mail vous préviendra trois semaines avant la date."
+              : "🔔 Suivez cette liste pour la retrouver dans « Mon espace » et être prévenu trois semaines avant la date."}
+          </span>
+          {moi ? (
+            <BoutonAction action={basculerSuivi.bind(null, jeton)} className={suivie ? "text-doux underline" : "bouton !min-h-9 text-sm"}>
+              {suivie ? "Ne plus suivre" : "Suivre"}
+            </BoutonAction>
+          ) : (
+            <Link href={`/connexion?suite=${encodeURIComponent(`/liste/${jeton}`)}`} className="bouton bouton-discret !min-h-9 text-sm">Me connecter</Link>
+          )}
+        </section>
+      )}
 
       <aside className="carte text-center">
         <p className="font-semibold">Vous aussi, un anniversaire approche ?</p>

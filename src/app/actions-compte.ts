@@ -116,3 +116,15 @@ export async function enregistrerFiche(_: Etat, f: FormData): Promise<Etat> {
   revalidatePath("/", "layout");
   return { ok: "Fiche enregistrée : elle s'affiche dans vos tirages et vos listes." };
 }
+
+/** Suivre (ou ne plus suivre) la liste d'un proche : calendrier dans « Mon espace » et rappel avant la date. */
+export async function basculerSuivi(jetonPartage: string): Promise<Refus> {
+  const moi = await compteCourant();
+  if (!moi) return { erreur: "Connectez-vous pour suivre cette liste." };
+  const liste = await prisma.liste.findUnique({ where: { jetonPartage: String(jetonPartage) }, select: { id: true } });
+  if (!liste) return { erreur: "Cette liste n'existe plus." };
+  const cle = { compteId_listeId: { compteId: moi.id, listeId: liste.id } };
+  if (await prisma.suivi.findUnique({ where: cle })) await prisma.suivi.delete({ where: cle });
+  else await prisma.suivi.create({ data: { compteId: moi.id, listeId: liste.id } });
+  revalidatePath("/", "layout");
+}

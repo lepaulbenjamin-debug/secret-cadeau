@@ -226,3 +226,33 @@ export async function envoyerLiensRetrouves(email: string, maintenant = new Date
   }
   return { envoye: true, motif: "envoyé" };
 }
+
+/**
+ * Le calendrier des proches : un e-mail à ceux qui suivent une liste, dans les
+ * trois semaines qui précèdent sa date. Un seul par suivi (`rappelLe`), posé
+ * AVANT l'envoi pour ne jamais doubler, retiré si l'envoi échoue.
+ */
+export async function envoyerRappelsSuivis(maintenant = new Date()) {
+  const bilan = { envoyes: 0, echecs: 0 };
+  if (!process.env.RESEND_API_KEY) return { ...bilan, motif: "RESEND_API_KEY absente" };
+  const { joursAvant } = await import("./format");
+  const { contenuRappelSuivi } = await import("./emails-listes");
+  const suivis = await prisma.suivi.findMany({
+    where: { rappelLe: null, liste: { date: { gte: new Date(maintenant.getTime() - 24 * 3600 * 1000), lte: new Date(maintenant.getTime() + 22 * 24 * 3600 * 1000) } } },
+    select: { id: true, compte: { select: { email: true } }, liste: { select: { prenom: true, occasion: true, jetonPartage: true, date: true } } },
+    take: 500,
+  });
+  for (const s of suivis) {
+    const jours = joursAvant(s.liste.date!, maintenant);
+    if (jours < 0 || jours > 21) continue;
+    const { count } = await prisma.suivi.updateMany({ where: { id: s.id, rappelLe: null }, data: { rappelLe: maintenant } });
+    if (!count) continue;
+    const r = await envoyerEmail({ a: s.compte.email, ...contenuRappelSuivi(s.liste, jours, { site: SITE_URL }) }).catch((e: Error) => ({ ok: false, motif: e.message }));
+    if (r.ok) bilan.envoyes++;
+    else {
+      bilan.echecs++;
+      await prisma.suivi.update({ where: { id: s.id }, data: { rappelLe: null } });
+    }
+  }
+  return bilan;
+}

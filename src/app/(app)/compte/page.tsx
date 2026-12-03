@@ -1,4 +1,4 @@
-import { ArrowLeft, Cake, Crown, Gift, LogOut, Plus, ShoppingBag } from "lucide-react";
+import { CalendarDays, ArrowLeft, Cake, Crown, Gift, LogOut, Plus, ShoppingBag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -36,7 +36,7 @@ export default async function MonEspace() {
   if (!moi) redirect("/connexion?suite=/compte");
   const e = await monEspace(moi);
   const connus = [...e.participations.map((p) => p.jeton), ...e.organisations.map((o) => o.jetonAdmin), ...e.listes.map((l) => l.jetonProprio)];
-  const vide = connus.length + e.reservations.length === 0;
+  const vide = connus.length + e.reservations.length + e.suivis.length === 0;
 
   return (
     <main className="space-y-6 pt-6">
@@ -102,6 +102,24 @@ export default async function MonEspace() {
                 icone={<Cake size={20} />}
                 titre={titreListe(l)}
                 detail={[`${l._count.idees} idée${l._count.idees > 1 ? "s" : ""}`, quand(l.date)].filter(Boolean).join(" · ")}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {e.suivis.length > 0 && (
+        <section className="carte">
+          <h2 className="flex items-center gap-2 font-titre text-xl font-semibold"><CalendarDays size={20} className="text-cerise" aria-hidden /> Les fêtes de mes proches</h2>
+          <p className="mt-1 text-sm text-doux">Les listes que vous suivez. Un e-mail vous prévient trois semaines avant la date.</p>
+          <ul className="mt-2 divide-y divide-trait">
+            {e.suivis.map((l) => (
+              <Ligne
+                key={l.jetonPartage}
+                href={`/liste/${l.jetonPartage}`}
+                icone={<CalendarDays size={20} />}
+                titre={titreListe(l)}
+                detail={l.date ? [dateLongue(l.date), compteARebours(l.date)].filter(Boolean).join(" · ") : "Pas de date indiquée"}
               />
             ))}
           </ul>

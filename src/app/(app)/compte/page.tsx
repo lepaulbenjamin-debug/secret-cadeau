@@ -3,8 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { deconnecter, supprimerCompte } from "@/app/actions-compte";
+import { deconnecter, enregistrerFiche, supprimerCompte } from "@/app/actions-compte";
 import { BoutonAction } from "@/components/bouton-action";
+import { Formulaire } from "@/components/formulaire";
 import { LiensAppareil } from "@/components/liens-appareil";
 import { estAdmin } from "@/lib/admin";
 import { monEspace } from "@/lib/compte/espace";
@@ -132,6 +133,32 @@ export default async function MonEspace() {
       {(await estAdmin()) && (
         <Link href="/admin" className="bouton bouton-discret w-full">📊 Statistiques de l&apos;application</Link>
       )}
+
+      <details className="carte" id="fiche">
+        <summary className="cursor-pointer font-titre text-xl font-semibold">📇 Ma fiche cadeaux</summary>
+        <p className="my-3 text-sm text-doux">
+          Remplie une fois, elle s&apos;affiche pour ceux qui vous offrent un cadeau, dans tous vos tirages et vos listes
+          rattachés à ce compte (sauf en mode mystère, où elle pourrait vous trahir).
+        </p>
+        <Formulaire action={enregistrerFiche} bouton="Enregistrer ma fiche">
+          <div>
+            <label className="etiquette" htmlFor="tailles">📏 Tailles et pointures</label>
+            <input id="tailles" name="tailles" className="champ" defaultValue={moi.ficheTailles} maxLength={300} placeholder="Haut M, pantalon 40, chaussures 42" />
+          </div>
+          <div>
+            <label className="etiquette" htmlFor="aime">💚 J&apos;aime</label>
+            <textarea id="aime" name="aime" rows={2} className="champ" defaultValue={moi.ficheAime} maxLength={300} placeholder="Le thé, la BD, le bleu, la randonnée…" />
+          </div>
+          <div>
+            <label className="etiquette" htmlFor="evite">🚫 À éviter</label>
+            <textarea id="evite" name="evite" rows={2} className="champ" defaultValue={moi.ficheEvite} maxLength={300} placeholder="Allergie aux noix, pas de parfum, pas de bougies…" />
+          </div>
+          <div>
+            <label className="etiquette" htmlFor="deja">📦 J&apos;ai déjà</label>
+            <textarea id="deja" name="deja" rows={2} className="champ" defaultValue={moi.ficheDeja} maxLength={300} placeholder="Une liseuse, une enceinte, trois écharpes…" />
+          </div>
+        </Formulaire>
+      </details>
 
       <section className="space-y-3 border-t border-trait pt-6 text-sm">
         <form action={deconnecter}>

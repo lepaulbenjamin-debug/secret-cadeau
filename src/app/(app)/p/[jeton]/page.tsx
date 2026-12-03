@@ -19,6 +19,7 @@ import { basculerReservationListe, detacherListe } from "@/app/actions-rattacher
 import { BoutonAction } from "@/components/bouton-action";
 import { ChampsSouhait } from "@/components/champs-souhait";
 import { ChoisirListe } from "@/components/choisir-liste";
+import { champsFiche, FicheCadeaux } from "@/components/fiche-cadeaux";
 import { CopierLien } from "@/components/copier-lien";
 import { OuvrirSiAncre } from "@/components/ouvrir-si-ancre";
 import { Formulaire } from "@/components/formulaire";
@@ -90,6 +91,8 @@ export default async function EspacePerso({
         prenom: true,
         nomDeCode: true,
         listeExterne: true,
+        // Sa fiche cadeaux (compte rattaché) : jamais l'adresse ni le nom du compte.
+        compte: { select: champsFiche },
         souhaits: { orderBy: { creeLe: "asc" }, select: champsSouhait },
         // Sa liste de cadeaux rattachée : ses idées s'ajoutent, en direct. Jamais son titre (prénom, en mode mystère).
         liste: { select: { idees: { orderBy: { creeLe: "asc" }, select: champsIdeeListe } } },
@@ -241,6 +244,7 @@ export default async function EspacePerso({
             <h2 className="flex items-center gap-2 font-titre text-xl font-semibold"><Gift size={20} /> Ses idées</h2>
             {/* En mode mystère, une liste tenue ailleurs porte souvent le nom de son auteur : on ne la montre pas. */}
             {!anonyme && <LienListeExterne lien={destinataire.listeExterne} />}
+            {!anonyme && <FicheCadeaux fiche={destinataire.compte} />}
             {nbIdees(destinataire) ? (
               <ul className="mt-2 divide-y divide-trait">{toutesSesIdees(destinataire)}</ul>
             ) : (
@@ -472,6 +476,7 @@ export default async function EspacePerso({
                   {nomVisible(p, anonyme)} <span className="font-normal text-doux">· {nbIdees(p)} idée{nbIdees(p) > 1 ? "s" : ""}</span>
                 </summary>
                 {!anonyme && p.listeExterne && <div className="pb-2"><LienListeExterne lien={p.listeExterne} /></div>}
+                {!anonyme && <FicheCadeaux fiche={p.compte} />}
                 {nbIdees(p) ? (
                   <ul className="divide-y divide-trait">{toutesSesIdees(p)}</ul>
                 ) : (

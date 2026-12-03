@@ -103,3 +103,16 @@ export async function supprimerCompte(): Promise<Refus> {
   await fermerSession();
   redirect("/?compte=supprime");
 }
+
+/** « Ma fiche cadeaux » : quatre textes libres, montrés à ceux qui m'offrent un cadeau. */
+export async function enregistrerFiche(_: Etat, f: FormData): Promise<Etat> {
+  const moi = await compteCourant();
+  if (!moi) return { erreur: "Connectez-vous d'abord." };
+  const t = (cle: string) => String(f.get(cle) ?? "").trim().slice(0, 300);
+  await prisma.compte.update({
+    where: { id: moi.id },
+    data: { ficheTailles: t("tailles"), ficheAime: t("aime"), ficheEvite: t("evite"), ficheDeja: t("deja") },
+  });
+  revalidatePath("/", "layout");
+  return { ok: "Fiche enregistrée : elle s'affiche dans vos tirages et vos listes." };
+}

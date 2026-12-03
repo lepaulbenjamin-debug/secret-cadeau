@@ -43,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans antialiased">
         {children}
         {/* Mention exigée par le programme Partenaires Amazon, visible sur toutes les pages. */}
-        {affiliationActive() && <p className="mx-auto max-w-xl px-4 pb-10 text-center text-xs text-doux">{MENTION_AMAZON}</p>}
+        {affiliationActive() && <p className="mx-auto max-w-xl px-4 pb-10 text-center text-xs text-doux print:hidden">{MENTION_AMAZON}</p>}
       </body>
     </html>
   );

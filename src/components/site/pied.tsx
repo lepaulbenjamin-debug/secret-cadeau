@@ -4,7 +4,7 @@ import { GUIDES, PAGES_LEGALES } from "@/lib/guides";
 
 export function PiedDeSite() {
   return (
-    <footer className="mt-16 border-t border-trait">
+    <footer className="mt-16 border-t border-trait print:hidden">
       <div className="mx-auto grid max-w-5xl gap-8 px-4 py-10 text-sm sm:grid-cols-3">
         <div>
           <p className="font-titre text-lg font-semibold">Qui Offre</p>

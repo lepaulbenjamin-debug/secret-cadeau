@@ -143,7 +143,7 @@ export async function annulerReservation(jetonPartage: string, ideeId: string, j
   const qui = [{ jetonReserve: jetonAppareil || "—" }, ...(compte ? [{ reserveCompteId: compte.id }] : [])];
   const { count } = await prisma.ideeListe.updateMany({
     where: { id: ideeId, listeId: liste.id, NOT: { jetonReserve: "" }, OR: qui },
-    data: { jetonReserve: "", reserveLe: null, reserveCompteId: null },
+    data: { jetonReserve: "", reserveLe: null, reserveCompteId: null, mot: "" },
   });
   if (!count) return { erreur: "Seule la personne qui a réservé peut annuler, depuis son appareil." };
   revalidatePath(`/liste/${jetonPartage}`);
@@ -214,4 +214,36 @@ export async function retirerParticipation(jetonPartage: string, ideeId: string,
   // Le cadeau n'est plus entièrement financé : il redevient ouvert.
   if (idee.jetonReserve === COLLECTE) await prisma.ideeListe.update({ where: { id: idee.id }, data: { jetonReserve: "", reserveLe: null } });
   revalidatePath(`/liste/${jetonPartage}`);
+}
+
+/* ───────────────────────────── Après la fête ───────────────────────────── */
+
+/** 💌 Un mot joint à sa réservation, que la personne fêtée ne lira qu'après la fête. */
+export async function laisserMot(jetonPartage: string, ideeId: string, motBrut: string, jetonAppareil: string): Promise<Refus> {
+  if (jetonAppareil && !JETON_APPAREIL.test(jetonAppareil)) return { erreur: "Impossible depuis ce navigateur." };
+  const compte = await compteCourant();
+  const qui = [{ jetonReserve: jetonAppareil || "—" }, ...(compte ? [{ reserveCompteId: compte.id }] : [])];
+  const { count } = await prisma.ideeListe.updateMany({
+    where: { id: String(ideeId), liste: { jetonPartage }, NOT: { jetonReserve: "" }, OR: qui },
+    data: { mot: String(motBrut).trim().slice(0, 300) },
+  });
+  if (!count) return { erreur: "Seule la personne qui a réservé peut laisser un mot, depuis son appareil." };
+}
+
+/** « 🎉 La fête est passée » : la personne fêtée lève elle-même la surprise. */
+export async function revelerApresFete(jetonProprio: string): Promise<Refus> {
+  const liste = await listeProprio(jetonProprio);
+  if (!liste) return { erreur: "Cette liste n'existe plus." };
+  await prisma.liste.update({ where: { id: liste.id }, data: { reveleLe: new Date() } });
+  revalidatePath(`/ma-liste/${jetonProprio}`);
+}
+
+/** Le merci de la personne fêtée, affiché à tous ceux qui ont le lien partagé. */
+export async function direMerci(jetonProprio: string, _: Etat, f: FormData): Promise<Etat> {
+  const liste = await listeProprio(jetonProprio);
+  if (!liste) return { erreur: "Cette liste n'existe plus." };
+  await prisma.liste.update({ where: { id: liste.id }, data: { merci: texte(f, "merci", 500) } });
+  revalidatePath(`/ma-liste/${jetonProprio}`);
+  revalidatePath(`/liste/${liste.jetonPartage}`);
+  return { ok: "Merci enregistré : vos proches le verront sur la liste." };
 }

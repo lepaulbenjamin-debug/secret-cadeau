@@ -3,7 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { useState, useSyncExternalStore, useTransition } from "react";
 
-import { annulerReservation, participer, reserverIdee, retirerParticipation } from "@/app/actions-listes";
+import { annulerReservation, laisserMot, participer, reserverIdee, retirerParticipation } from "@/app/actions-listes";
 
 import { estProprioDe, jetonAppareil } from "./memoire";
 import { EnteteRubrique, MarquesIdee } from "./souhait";
@@ -80,6 +80,49 @@ const partsInstantane = () => {
   return cacheParts.parts;
 };
 const AUCUNE: Record<string, number> = {};
+
+/** 💌 Un mot joint à sa réservation : la personne fêtée ne le lira qu'après la fête. */
+function MotReservation({ jetonPartage, id }: { jetonPartage: string; id: string }) {
+  const cle = `quioffre:mot:${id}`;
+  const retenu = useSyncExternalStore(abonner, () => {
+    try {
+      return localStorage.getItem(cle) ?? "";
+    } catch {
+      return "";
+    }
+  }, () => "");
+  const [ouvert, setOuvert] = useState(false);
+  const [mot, setMot] = useState("");
+  const [enCours, demarrer] = useTransition();
+  if (!ouvert) {
+    return (
+      <button type="button" className="block text-sm text-doux underline" onClick={() => { setMot(retenu); setOuvert(true); }}>
+        {retenu ? "💌 Mot enregistré — modifier" : "💌 Laisser un mot (lu après la fête)"}
+      </button>
+    );
+  }
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        demarrer(async () => {
+          const r = await laisserMot(jetonPartage, id, mot, jetonAppareil());
+          if (r && "erreur" in r) return alert(r.erreur);
+          try {
+            localStorage.setItem(cle, mot.trim());
+          } catch {}
+          window.dispatchEvent(new Event("quioffre:reservations"));
+          setOuvert(false);
+        });
+      }}
+    >
+      <textarea autoFocus value={mot} onChange={(e) => setMot(e.target.value)} rows={2} maxLength={300} className="champ" placeholder="Joyeux anniversaire ! Signé : Tom 😉" aria-label="Votre mot" />
+      <p className="text-xs text-doux">Anonyme : signez si vous voulez être reconnu·e.</p>
+      <button type="submit" disabled={enCours} className="bouton !min-h-9 !px-3 text-sm">{enCours ? "Un instant…" : "Enregistrer le mot"}</button>
+    </form>
+  );
+}
 
 /** Un cadeau à plusieurs : la jauge, « Je participe », et le retrait de sa participation. */
 function Collecte({ jetonPartage, id, prix, total, voile, auClic }: { jetonPartage: string; id: string; prix: number; total: number; voile: boolean; auClic: () => void }) {
@@ -279,9 +322,12 @@ export function IdeesPartagees({
                   {s.collecte != null && s.prix != null ? (
                     <Collecte jetonPartage={jetonPartage} id={s.id} prix={s.prix} total={s.collecte} voile={voile} auClic={() => voile && leverVoile()} />
                   ) : parMoi ? (
-                    <button type="button" disabled={enCours} onClick={() => annuler(s.id)} className="bouton !min-h-8 !px-3 text-sm">
-                      ✓ Je m&apos;en occupe — annuler
-                    </button>
+                    <div className="space-y-2">
+                      <button type="button" disabled={enCours} onClick={() => annuler(s.id)} className="bouton !min-h-8 !px-3 text-sm">
+                        ✓ Je m&apos;en occupe — annuler
+                      </button>
+                      <MotReservation jetonPartage={jetonPartage} id={s.id} />
+                    </div>
                   ) : reservee ? (
                     <span className="text-sm text-doux">🎁 Déjà réservé</span>
                   ) : (

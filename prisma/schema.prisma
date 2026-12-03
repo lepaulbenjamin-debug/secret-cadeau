@@ -183,6 +183,10 @@ model Liste {
   /// Créée pour quelqu'un d'autre (un enfant, des mariés…) : le créateur n'est pas la personne
   /// fêtée. Il suit donc les réservations (anonymes) et peut réserver lui aussi.
   pourAutre     Boolean   @default(false)
+  /// 🎉 « La fête est passée » : la personne fêtée découvre ce qui était réservé et les mots.
+  reveleLe      DateTime?
+  /// Le merci de la personne fêtée, montré aux proches sur le lien partagé.
+  merci         String    @default("")
   /// Lien vers une cagnotte en ligne (Leetchi, Lydia…), montré aux proches.
   cagnotte      String    @default("")
   /// Adresse de livraison, montrée à ceux qui ont le lien partagé.
@@ -221,6 +225,8 @@ model IdeeListe {
   /// qu'il puisse annuler). Vide = libre. Les autres voient seulement « Déjà réservé ».
   jetonReserve String    @default("")
   reserveLe    DateTime?
+  /// 💌 Un mot de la personne qui a réservé, révélé à la personne fêtée APRÈS la fête.
+  mot          String    @default("")
   /// Compte du proche qui a réservé, s'il était connecté : la réservation apparaît dans « Mon espace ».
   reserveCompteId String?
   reserveCompte   Compte? @relation(fields: [reserveCompteId], references: [id], onDelete: SetNull)

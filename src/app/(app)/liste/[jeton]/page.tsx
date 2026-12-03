@@ -57,6 +57,11 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
           </p>
         )}
         {liste.message && <p className="carte mt-4 !py-3 text-sm italic">« {liste.message} »</p>}
+        {liste.merci && (
+          <p className="carte mt-4 border-or/50 bg-[color-mix(in_oklab,var(--or)_10%,var(--carte))] !py-3 text-sm">
+            <span className="font-semibold">💌 Un mot de {liste.prenom} :</span> <span className="whitespace-pre-line">{liste.merci}</span>
+          </p>
+        )}
       </header>
 
       <section className="carte">

@@ -12,6 +12,7 @@ import {
   lancerTirage,
   modifierGroupe,
   modifierParticipant,
+  oublierAnciensTirages,
   regenererInvitation,
   retirerExclusion,
   retirerParticipant,
@@ -25,6 +26,7 @@ import { OuvrirSiAncre } from "@/components/ouvrir-si-ancre";
 import { Formulaire } from "@/components/formulaire";
 import { Partager } from "@/components/partager";
 import { RattacherCompte } from "@/components/rattacher-compte";
+import { ReconduireGroupe } from "@/components/reconduire-groupe";
 import { SeSouvenir } from "@/components/se-souvenir";
 import { SupprimerGroupe } from "@/components/supprimer-groupe";
 import { LienRetour } from "@/components/lien-retour";
@@ -74,6 +76,8 @@ export default async function Organisation({
     `🎁 ${prenom}, voici ton lien pour le tirage « ${groupe.nom} » sur Qui Offre. Il est personnel, ne le transfère pas !`;
 
   const tire = Boolean(groupe.tirageLe);
+  // Seul le NOMBRE est lu : l'ancien tirage lui-même ne doit jamais arriver sur cette page.
+  const nbAnciens = tire ? 0 : await prisma.ancienTirage.count({ where: { groupeId: groupe.id } });
   const anonyme = groupe.nomsDeCode;
   // Les idées d'une liste rattachée comptent aussi.
   const nbIdees = (p: (typeof groupe.participants)[number]) => p._count.souhaits + (p.liste?._count.idees ?? 0);
@@ -152,6 +156,14 @@ export default async function Organisation({
             <p className="mt-1 text-sm text-doux">
               Envoyez à chacun son lien : il y découvrira à qui il offre. {ouverts}/{groupe.participants.length} l&apos;ont déjà ouvert.
             </p>
+            {groupe.sansRepetition != null && (
+              <p className="mt-2 rounded-xl bg-creme p-3 text-sm">
+                🔁{" "}
+                {groupe.sansRepetition
+                  ? "Personne n'a retiré la même personne que la dernière fois."
+                  : "Avec ce groupe et ces exclusions, il n'était pas possible d'éviter toutes les paires de la dernière fois."}
+              </p>
+            )}
             <p className="mt-2 text-sm text-doux">
               Quelqu&apos;un se désiste ? Touchez <UserMinus size={14} className="inline align-[-2px]" aria-label="se désiste" /> à côté
               de son prénom : le tirage s&apos;ajuste pour une ou deux personnes seulement, sans tout refaire.
@@ -182,6 +194,18 @@ export default async function Organisation({
             <p className="mt-1 mb-4 text-sm text-doux">
               Vérifiez la liste et les exclusions. Personne, pas même vous, ne verra le résultat des autres.
             </p>
+            {nbAnciens > 0 && (
+              <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-creme p-3 text-sm">
+                <span className="min-w-0 flex-1">🔁 <strong>Groupe reconduit</strong> : le tirage évitera que chacun retombe sur la même personne que la dernière fois.</span>
+                <BoutonAction
+                  action={oublierAnciensTirages.bind(null, jeton)}
+                  confirmation="Ne plus tenir compte du tirage précédent ? Le prochain tirage sera entièrement libre."
+                  className="text-doux underline"
+                >
+                  Ne pas en tenir compte
+                </BoutonAction>
+              </div>
+            )}
             {anonyme && (
               <p className="mb-4 rounded-xl bg-creme p-3 text-sm">
                 🕵️ <strong>Mode mystère</strong> : chacun offrira à un nom de code sans savoir qui c&apos;est. Les listes sont
@@ -394,6 +418,18 @@ export default async function Organisation({
           </Formulaire>
         </div>
       </details>
+
+      {tire && (
+        <details className="carte">
+          <summary className="cursor-pointer font-titre text-xl font-semibold">🔁 Reconduire ce groupe</summary>
+          <p className="my-3 text-sm text-doux">
+            Pour la prochaine édition (l&apos;an prochain, un autre Noël…) : un nouveau groupe avec les mêmes participants, leurs
+            coordonnées et les mêmes exclusions. Le tirage évitera que chacun retombe sur la même personne. Les listes
+            d&apos;envies repartent de zéro, sauf les listes de cadeaux rattachées.
+          </p>
+          <ReconduireGroupe jetonAdmin={jeton} nom={groupe.nom} />
+        </details>
+      )}
 
       <details className="carte border-cerise/30">
         <summary className="cursor-pointer font-titre text-xl font-semibold text-cerise">Supprimer le groupe</summary>

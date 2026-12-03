@@ -128,3 +128,17 @@ test("1 000 tirages avec exclusions : toujours valides", () => {
     assert.notEqual(t!.get("Benjamin"), "Vaness");
   }
 });
+
+test("reconduction : personne ne retombe sur la même personne que l'an dernier", () => {
+  const ids = ["A", "B", "C", "D", "E"];
+  const avant = [{ de: "A", pour: "B" }, { de: "B", pour: "C" }, { de: "C", pour: "D" }, { de: "D", pour: "E" }, { de: "E", pour: "A" }];
+  for (let i = 0; i < 300; i++) {
+    const t = tirer(ids, [], Math.random, avant)!;
+    assert.ok(tirageValide(t));
+    for (const f of avant) assert.notEqual(t.get(f.de), f.pour);
+  }
+  // Dans l'autre sens, c'est permis : B peut offrir à A.
+  assert.ok(tirer(["A", "B", "C"], [], Math.random, [{ de: "A", pour: "B" }, { de: "B", pour: "C" }, { de: "C", pour: "A" }]));
+  // Impossible à deux contraintes près : null, l'appelant retombe sur un tirage sans cette règle.
+  assert.equal(tirer(["A", "B", "C"], [{ a: "A", b: "C" }], Math.random, [{ de: "A", pour: "B" }]), null);
+});

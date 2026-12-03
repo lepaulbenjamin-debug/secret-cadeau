@@ -23,7 +23,7 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
     include: {
       idees: {
         orderBy: { creeLe: "asc" },
-        select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true, reserveCompteId: true },
+        select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true, reserveCompteId: true, aPlusieurs: true, participations: { select: { montant: true } } },
       },
     },
   });
@@ -37,7 +37,10 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
   const rebours = liste.date ? compteARebours(liste.date) : null;
   const idees = ordonner(liste.idees).map((i) => {
     const l = i.lien ? lienAffiche(i.lien) : { url: "", affilie: false };
-    return { id: i.id, titre: i.titre, url: l.url, affilie: l.affilie, domaine: i.lien ? domaine(i.lien) : "", image: i.image, prix: i.prix, note: i.note, coupDeCoeur: i.coupDeCoeur, occasionOk: i.occasionOk, entete: i.entete, reserve: !proprioConnecte && i.jetonReserve !== "" };
+    return { id: i.id, titre: i.titre, url: l.url, affilie: l.affilie, domaine: i.lien ? domaine(i.lien) : "", image: i.image, prix: i.prix, note: i.note, coupDeCoeur: i.coupDeCoeur, occasionOk: i.occasionOk, entete: i.entete,
+      // Cadeau à plusieurs : le total promis (jamais qui, ni combien chacun). Rien pour la personne fêtée.
+      collecte: i.aPlusieurs && i.prix != null ? (proprioConnecte ? 0 : Math.round(i.participations.reduce((t, x) => t + x.montant, 0) * 100) / 100) : null,
+      reserve: !proprioConnecte && i.jetonReserve !== "" };
   });
 
   return (

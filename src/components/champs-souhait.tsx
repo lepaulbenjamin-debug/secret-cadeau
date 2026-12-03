@@ -9,7 +9,7 @@ import { prixSaisi } from "@/lib/format";
 /** Un lien Amazon, complet ou court (amzn.eu, a.co…). */
 const AMAZON = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:amazon\.[a-z.]{2,6}|amzn\.(?:eu|to|com)|a\.co)(?:[/?#]|$)/i;
 
-type Valeurs = { titre?: string; lien?: string; prix?: number | null; note?: string; image?: string; coupDeCoeur?: boolean; occasionOk?: boolean; rubrique?: string };
+type Valeurs = { titre?: string; lien?: string; prix?: number | null; note?: string; image?: string; coupDeCoeur?: boolean; occasionOk?: boolean; rubrique?: string; aPlusieurs?: boolean };
 
 /**
  * Les champs d'une idée de cadeau, partagés par l'ajout et la modification.
@@ -18,7 +18,7 @@ type Valeurs = { titre?: string; lien?: string; prix?: number | null; note?: str
  * remplissent tout seuls quand le site les publie. Un champ déjà rempli par la
  * personne n'est jamais écrasé.
  */
-export function ChampsSouhait({ v = {}, id, jeton }: { v?: Valeurs; id: string; jeton: string }) {
+export function ChampsSouhait({ v = {}, id, jeton, plusieurs = false }: { v?: Valeurs; id: string; jeton: string; /** Proposer « cadeau à plusieurs » (listes de cadeaux). */ plusieurs?: boolean }) {
   const [image, setImage] = useState(v.image ?? "");
   const [message, setMessage] = useState("");
   // Une explication plutôt qu'un succès : Amazon n'a rien donné (ou presque).
@@ -151,6 +151,12 @@ export function ChampsSouhait({ v = {}, id, jeton }: { v?: Valeurs; id: string; 
         <label className="flex items-center gap-2">
           <input type="checkbox" name="occasionOk" defaultChecked={v.occasionOk} className="size-4 accent-[var(--sapin)]" /> ♻️ Occasion ou équivalent accepté
         </label>
+        {plusieurs && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="aPlusieurs" defaultChecked={v.aPlusieurs} className="size-4 accent-[var(--sapin)]" /> 🤝 Cadeau à plusieurs
+            <span className="text-doux">(indiquez le prix)</span>
+          </label>
+        )}
       </div>
     </div>
   );

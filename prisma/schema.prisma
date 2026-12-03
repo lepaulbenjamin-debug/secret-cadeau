@@ -222,6 +222,9 @@ model IdeeListe {
   /// Compte du proche qui a réservé, s'il était connecté : la réservation apparaît dans « Mon espace ».
   reserveCompteId String?
   reserveCompte   Compte? @relation(fields: [reserveCompteId], references: [id], onDelete: SetNull)
+  /// 🤝 Cadeau à plusieurs : les proches annoncent une participation jusqu'à atteindre le prix.
+  aPlusieurs      Boolean @default(false)
+  participations  Participation[]
   creeLe    DateTime @default(now())
 
   @@index([listeId])
@@ -323,4 +326,17 @@ model AncienTirage {
   pourId   String
 
   @@index([groupeId])
+}
+
+/// Une participation annoncée à un cadeau à plusieurs. ANONYME : on ne garde que le
+/// jeton de l'appareil (pour pouvoir la retirer). Aucun argent ne passe par le site.
+model Participation {
+  id      String    @id @default(cuid())
+  ideeId  String
+  idee    IdeeListe @relation(fields: [ideeId], references: [id], onDelete: Cascade)
+  montant Float
+  jeton   String
+  creeLe  DateTime  @default(now())
+
+  @@unique([ideeId, jeton])
 }

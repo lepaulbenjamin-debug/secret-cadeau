@@ -50,5 +50,8 @@ export async function lireIdee(f: FormData) {
     lien: await deplierLienCourt(lienSur(texte(f, "lien", 1000))),
     prix: prixPositif(texte(f, "prix", 15)),
     note: texte(f, "note", 300),
+    coupDeCoeur: f.get("coupDeCoeur") === "on",
+    occasionOk: f.get("occasionOk") === "on",
+    rubrique: texte(f, "rubrique", 30),
   };
 }

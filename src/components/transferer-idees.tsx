@@ -9,9 +9,10 @@ import { transfererIdees } from "@/app/actions-rattacher";
 export function TransfererIdees({ jeton, nombre, titre }: { jeton: string; nombre: number; titre: string }) {
   const [message, setMessage] = useState("");
   const [enCours, demarrer] = useTransition();
+  if (!nombre && !message) return null;
   return (
     <div className="space-y-2">
-      <button
+      {nombre > 0 && <button
         type="button"
         disabled={enCours}
         className="bouton bouton-discret w-full"
@@ -24,7 +25,7 @@ export function TransfererIdees({ jeton, nombre, titre }: { jeton: string; nombr
         }}
       >
         <ArrowRightLeft size={16} aria-hidden /> {enCours ? "Un instant…" : `Transférer mes ${nombre > 1 ? `${nombre} idées` : "idée"} dans cette liste`}
-      </button>
+      </button>}
       {message && <p role="status" className="font-medium text-sapin">{message}</p>}
     </div>
   );

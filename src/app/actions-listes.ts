@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 
 import type { Etat, Refus } from "@/app/actions";
-import { lirePrenoms } from "@/lib/format";
+import { lienSur, lirePrenoms } from "@/lib/format";
 import { nouveauJeton } from "@/lib/jeton";
 import { occasion } from "@/lib/occasions";
 import { compteCourant } from "@/lib/compte/session";
@@ -63,7 +63,7 @@ export async function modifierListe(jetonProprio: string, _: Etat, f: FormData):
   if (email === null) return { erreur: "Cette adresse e-mail ne semble pas valide." };
   await prisma.liste.update({
     where: { id: liste.id },
-    data: { prenom, occasion: occasion(texte(f, "occasion", 20)), date: dateOuNull(texte(f, "date", 10)), message: texte(f, "message", 500), emailProprio: email, surprise: f.get("surprise") === "on", pourAutre: f.get("pour") === "autre" },
+    data: { prenom, occasion: occasion(texte(f, "occasion", 20)), date: dateOuNull(texte(f, "date", 10)), message: texte(f, "message", 500), emailProprio: email, surprise: f.get("surprise") === "on", pourAutre: f.get("pour") === "autre", cagnotte: lienSur(texte(f, "cagnotte", 500)), adresse: texte(f, "adresse", 300) },
   });
   revalidatePath(`/ma-liste/${jetonProprio}`);
   revalidatePath(`/liste/${liste.jetonPartage}`);

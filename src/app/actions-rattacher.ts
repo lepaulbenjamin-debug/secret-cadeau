@@ -96,6 +96,9 @@ export async function transfererIdees(jeton: string): Promise<{ erreur?: string;
           image: s.image,
           prix: s.prix,
           note: s.note,
+          coupDeCoeur: s.coupDeCoeur,
+          occasionOk: s.occasionOk,
+          rubrique: s.rubrique,
           // Un ordre stable : à la suite de la liste, dans l'ordre du tirage.
           creeLe: new Date(base + i),
           ...(s.reserveParId ? { jetonReserve: marqueParticipant(s.reserveParId), reserveLe: new Date() } : {}),

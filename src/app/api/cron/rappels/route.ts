@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { envoyerRappels } from "@/lib/rappels-serveur";
+import { envoyerRappels, envoyerRappelsSuivis } from "@/lib/rappels-serveur";
 
 /**
  * Tâche planifiée Vercel (voir vercel.json), chaque matin.
@@ -16,5 +16,8 @@ export async function GET(requete: Request) {
   }
   const bilan = await envoyerRappels();
   console.log("Rappels :", JSON.stringify(bilan));
-  return NextResponse.json(bilan);
+  // Le calendrier des proches : « la fête approche » pour les listes suivies.
+  const suivis = await envoyerRappelsSuivis();
+  console.log("Rappels des listes suivies :", JSON.stringify(suivis));
+  return NextResponse.json({ ...bilan, suivis });
 }

@@ -201,6 +201,7 @@ model Liste {
   creeLe        DateTime  @default(now())
 
   idees IdeeListe[]
+  suivis        Suivi[]
   /// Les tirages auxquels la liste est rattachée.
   participants  Participant[] @relation("ListeRattachee")
 }
@@ -285,6 +286,7 @@ model Compte {
   participants Participant[]
   listes       Liste[]
   reservations IdeeListe[]
+  suivis       Suivi[]
 }
 
 /** Une session ouverte. Le cookie porte un secret dont on ne garde que l'empreinte. */
@@ -352,4 +354,20 @@ model Participation {
   creeLe  DateTime  @default(now())
 
   @@unique([ideeId, jeton])
+}
+
+/// Une liste de cadeaux suivie par un compte (« le calendrier de mes proches ») :
+/// elle apparaît dans « Mon espace », avec un rappel par e-mail trois semaines avant la date.
+model Suivi {
+  id       String    @id @default(cuid())
+  compteId String
+  compte   Compte    @relation(fields: [compteId], references: [id], onDelete: Cascade)
+  listeId  String
+  liste    Liste     @relation(fields: [listeId], references: [id], onDelete: Cascade)
+  /// Le rappel « ça approche » déjà envoyé (un seul par date).
+  rappelLe DateTime?
+  creeLe   DateTime  @default(now())
+
+  @@unique([compteId, listeId])
+  @@index([listeId])
 }

@@ -10,7 +10,7 @@ type CompteMin = { id: string; email: string };
  * le compte y apparaissent donc d'eux-mêmes.
  */
 export async function monEspace(c: CompteMin) {
-  const [participations, organisations, listes, reservations] = await Promise.all([
+  const [participations, organisations, listes, reservations, suivis] = await Promise.all([
     prisma.participant.findMany({
       where: { OR: [{ compteId: c.id }, { compteId: null, email: { equals: c.email, mode: "insensitive" } }] },
       select: {
@@ -41,11 +41,20 @@ export async function monEspace(c: CompteMin) {
       orderBy: { reserveLe: "desc" },
       take: 100,
     }),
+    prisma.suivi.findMany({
+      where: { compteId: c.id },
+      select: { liste: { select: { jetonPartage: true, prenom: true, occasion: true, date: true } } },
+      take: 100,
+    }),
   ]);
   return {
     participations: participations.map(({ destinataireId, ...p }) => ({ ...p, tire: Boolean(destinataireId) })),
     organisations,
     listes,
     reservations,
+    // Le calendrier des proches : les dates à venir d'abord, les listes sans date à la fin.
+    suivis: suivis
+      .map((s) => s.liste)
+      .sort((a, b) => (a.date?.getTime() ?? Infinity) - (b.date?.getTime() ?? Infinity)),
   };
 }

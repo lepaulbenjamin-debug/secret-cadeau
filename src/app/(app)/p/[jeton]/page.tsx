@@ -8,8 +8,10 @@ import {
   changerNomDeCode,
   modifierCoordonnees,
   modifierSouhait,
+  envoyerIndice,
   poserQuestion,
   repondreQuestion,
+  retirerIndice,
   supprimerSouhait,
 } from "@/app/actions";
 import { viderListe } from "@/app/actions-import";
@@ -72,7 +74,7 @@ export default async function EspacePerso({
   const monNomDeCode =
     moi.nomDeCode || (await prisma.participant.findUnique({ where: { id: moi.id }, select: { nomDeCode: true } }))!.nomDeCode;
 
-  const [mesSouhaits, autres, questionsRecues, questionsPosees] = await Promise.all([
+  const [mesSouhaits, autres, recues, posees] = await Promise.all([
     // Ma liste : sans `reserveParId`, je ne dois pas savoir ce qu'on m'offre.
     prisma.souhait.findMany({
       where: { participantId: moi.id },
@@ -118,6 +120,12 @@ export default async function EspacePerso({
   ]);
   const monTotal = mesSouhaits.length + (maListe?.idees.length ?? 0);
   const maMarque = marqueParticipant(moi.id);
+
+  // Questions (avec réponse) et indices (sans) partagent la même table.
+  const questionsRecues = recues.filter((q) => !q.indice);
+  const indicesRecus = recues.filter((q) => q.indice);
+  const questionsPosees = posees.filter((q) => !q.indice);
+  const indicesEnvoyes = posees.filter((q) => q.indice);
 
   const destinataire = autres.find((p) => p.id === moi.destinataireId) ?? null;
   // En mode mystère, les autres ne sont que des noms de code — triés comme tels,
@@ -259,12 +267,52 @@ export default async function EspacePerso({
               </Formulaire>
             </div>
           </div>
+
+          <div className="carte">
+            <h2 className="font-titre text-xl font-semibold">🎅 Lui glisser un indice</h2>
+            <p className="mt-1 text-sm text-doux">
+              Faites monter le suspense avant l&apos;échange : un indice sur vous, sans votre nom. « On s&apos;est rencontrés en
+              2015 », « J&apos;ai un chat roux »…
+            </p>
+            {indicesEnvoyes.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {indicesEnvoyes.map((q) => (
+                  <li key={q.id} className="flex items-start gap-2 rounded-xl bg-creme p-3 text-sm">
+                    <p className="min-w-0 flex-1">{q.texte}</p>
+                    <BoutonAction action={retirerIndice.bind(null, jeton, q.id)} confirmation="Retirer cet indice ?" className="shrink-0 text-doux underline">
+                      Retirer
+                    </BoutonAction>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3">
+              <Formulaire key="indice" action={envoyerIndice.bind(null, jeton)} bouton="Envoyer l'indice" vider>
+                <input name="texte" className="champ" maxLength={200} placeholder="Je bois mon café sans sucre…" aria-label="Votre indice" />
+              </Formulaire>
+            </div>
+          </div>
         </section>
       ) : (
         <section className="carte text-center">
           <Gift size={40} className="mx-auto text-cerise" />
           <p className="mt-2 font-titre text-lg font-semibold">Le tirage n&apos;a pas encore eu lieu</p>
           <p className="text-sm text-doux">Revenez sur ce lien quand l&apos;organisateur l&apos;aura lancé. En attendant, remplissez votre liste !</p>
+        </section>
+      )}
+
+      {/* Indices reçus */}
+      {indicesRecus.length > 0 && (
+        <section className="carte">
+          <h2 className="font-titre text-xl font-semibold">🎅 Les indices de votre Père Noël secret</h2>
+          <p className="mt-1 text-sm text-doux">Qui se cache derrière ? Réponse le jour de l&apos;échange…</p>
+          <ol className="mt-3 space-y-2">
+            {indicesRecus.map((q, n) => (
+              <li key={q.id} className="rounded-xl bg-creme p-3 text-sm">
+                <span className="font-semibold text-cerise">Indice n° {n + 1} :</span> {q.texte}
+              </li>
+            ))}
+          </ol>
         </section>
       )}
 

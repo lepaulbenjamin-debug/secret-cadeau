@@ -12,7 +12,7 @@ import { nouveauJeton } from "@/lib/jeton";
 import { nomDeCodeAleatoire, nomsDeCodeAleatoires } from "@/lib/noms-de-code";
 import { prisma } from "@/lib/prisma";
 import { dateOuNull, emailFacultatif, entierPositif, lireIdee, texte } from "@/lib/saisie";
-import { messageQuestion, messageReponse } from "@/lib/push";
+import { messageIndice, messageQuestion, messageReponse } from "@/lib/push";
 import { envoyerPush, signalerNouvellesIdees } from "@/lib/push-serveur";
 import { envoyerAjustements, envoyerBienvenueOrganisateur, envoyerLiensRetrouves, envoyerRappels } from "@/lib/rappels-serveur";
 import { echangerTirages, retirerDuTirage, tirageValide, tirer } from "@/lib/tirage";
@@ -530,7 +530,7 @@ export async function poserQuestion(jeton: string, _: Etat, f: FormData): Promis
   if (!moi.destinataireId) return { erreur: "Le tirage n'est pas encore fait." };
   const t = texte(f, "texte", 400);
   if (!t) return { erreur: "Votre question est vide." };
-  if ((await prisma.question.count({ where: { pereId: moi.id } })) >= 30) return { erreur: "30 questions au maximum." };
+  if ((await prisma.question.count({ where: { pereId: moi.id, indice: false } })) >= 30) return { erreur: "30 questions au maximum." };
   await prisma.question.create({ data: { pereId: moi.id, destinataireId: moi.destinataireId, texte: t } });
   // Notification à la personne tirée, ouverte sur SON espace (sans dire qui demande, évidemment).
   const destinataire = await prisma.participant.findUnique({ where: { id: moi.destinataireId }, select: { id: true, jeton: true } });
@@ -539,11 +539,34 @@ export async function poserQuestion(jeton: string, _: Etat, f: FormData): Promis
   return { ok: "Question envoyée, anonymement." };
 }
 
+/**
+ * Un indice anonyme du Père Noël secret à la personne qu'il a tirée : pour
+ * faire monter le suspense avant l'échange. Jamais signé, pas de réponse.
+ */
+export async function envoyerIndice(jeton: string, _: Etat, f: FormData): Promise<Etat> {
+  const moi = await participantParJeton(jeton);
+  if (!moi.destinataireId) return { erreur: "Le tirage n'est pas encore fait." };
+  const t = texte(f, "texte", 200);
+  if (!t) return { erreur: "Votre indice est vide." };
+  if ((await prisma.question.count({ where: { pereId: moi.id, indice: true } })) >= 10) return { erreur: "10 indices au maximum : gardez un peu de mystère !" };
+  await prisma.question.create({ data: { pereId: moi.id, destinataireId: moi.destinataireId, texte: t, indice: true } });
+  const destinataire = await prisma.participant.findUnique({ where: { id: moi.destinataireId }, select: { id: true, jeton: true } });
+  if (destinataire) after(() => envoyerPush([destinataire.id], messageIndice(moi.groupe.nom, destinataire.jeton)).then(() => {}));
+  revalidatePath("/", "layout");
+  return { ok: "Indice envoyé, sans votre nom." };
+}
+
+export async function retirerIndice(jeton: string, id: string): Promise<Refus> {
+  const moi = await participantParJeton(jeton);
+  await prisma.question.deleteMany({ where: { id, pereId: moi.id, indice: true } });
+  revalidatePath("/", "layout");
+}
+
 export async function repondreQuestion(jeton: string, questionId: string, _: Etat, f: FormData): Promise<Etat> {
   const moi = await participantParJeton(jeton);
   const r = texte(f, "reponse", 400);
   if (!r) return { erreur: "Votre réponse est vide." };
-  const question = await prisma.question.findFirst({ where: { id: questionId, destinataireId: moi.id }, include: { pere: { select: { id: true, jeton: true } } } });
+  const question = await prisma.question.findFirst({ where: { id: questionId, destinataireId: moi.id, indice: false }, include: { pere: { select: { id: true, jeton: true } } } });
   if (!question) return { erreur: "Question introuvable." };
   await prisma.question.update({ where: { id: question.id }, data: { reponse: r } });
   // Le Père Noël est prévenu sur son espace ; une réponse modifiée ne renotifie pas.

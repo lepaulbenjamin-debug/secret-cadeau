@@ -144,6 +144,8 @@ model Question {
   destinataire   Participant @relation("Destinataire", fields: [destinataireId], references: [id], onDelete: Cascade)
   texte          String
   reponse        String      @default("")
+  /// Un INDICE anonyme du Père Noël secret (« je te connais depuis le lycée ») : pas de réponse attendue.
+  indice         Boolean     @default(false)
   creeLe         DateTime    @default(now())
 
   @@index([destinataireId])

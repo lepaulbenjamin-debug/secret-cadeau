@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { champsFiche, FicheCadeaux } from "@/components/fiche-cadeaux";
 import { IdeesPartagees } from "@/components/idees-partagees";
 import { compteCourant } from "@/lib/compte/session";
 import { LienListeExterne } from "@/components/lien-liste-externe";
@@ -21,6 +22,8 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
     where: { jetonPartage: jeton },
     // ⚠️ `jetonReserve` (il permet d'annuler) ne sort jamais du serveur : on n'envoie qu'un booléen. Jamais `jetonProprio`.
     include: {
+      // La fiche cadeaux du compte de la liste (pas pour une liste tenue pour quelqu'un d'autre).
+      compte: { select: champsFiche },
       idees: {
         orderBy: { creeLe: "asc" },
         select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true, reserveCompteId: true, aPlusieurs: true, participations: { select: { montant: true } } },
@@ -66,6 +69,7 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
               : `Touchez « Je m'en occupe » sur le cadeau que vous offrez : les autres éviteront le doublon.`}
         </p>
         <LienListeExterne lien={liste.listeExterne} />
+        {!liste.pourAutre && <FicheCadeaux fiche={liste.compte} />}
         {(liste.cagnotte || liste.adresse) && (
           <div className="mb-3 space-y-2 rounded-xl bg-creme p-3 text-sm">
             {liste.cagnotte && (

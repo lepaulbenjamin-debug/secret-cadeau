@@ -268,6 +268,11 @@ model Compte {
   nom        String    @default("")
   creeLe     DateTime  @default(now())
   vuLe       DateTime  @default(now())
+  /// « Ma fiche cadeaux » : montrée à ceux qui offrent, dans tous les tirages et listes du compte.
+  ficheTailles String  @default("")
+  ficheAime    String  @default("")
+  ficheEvite   String  @default("")
+  ficheDeja    String  @default("")
 
   sessions     Session[]
   organise     Groupe[]      @relation("Organise")

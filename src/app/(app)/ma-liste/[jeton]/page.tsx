@@ -19,6 +19,7 @@ import { SupprimerListe } from "@/components/supprimer-liste";
 import { LienRetour } from "@/components/lien-retour";
 import { compteARebours, dateLongue } from "@/lib/format";
 import { OCCASIONS, titreListe } from "@/lib/occasions";
+import { ordonner } from "@/lib/idees";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -36,7 +37,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
   const liste = await prisma.liste.findUnique({
     where: { jetonProprio: jeton },
     // `jetonReserve` ne sert qu'à savoir si c'est réservé (liste SANS mode surprise) ; il n'est jamais affiché.
-    include: { idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, jetonReserve: true } } },
+    include: { idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true } } },
   });
   if (!liste) notFound();
   // ⚠️ Mode surprise : la personne fêtée ne doit pas savoir ce qu'on lui offre. Effacé ici, avant tout affichage.
@@ -121,7 +122,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
         </div>
         {liste.idees.length > 0 && (
           <ul className="mt-2 divide-y divide-trait">
-            {liste.idees.map((s) => (
+            {ordonner(liste.idees).map((s) => (
               <Souhait
                 key={s.id}
                 s={s}
@@ -198,6 +199,16 @@ export default async function MaListe({ params, searchParams }: { params: Promis
             <div>
               <label className="etiquette" htmlFor="message">Mot pour vos proches</label>
               <textarea id="message" name="message" rows={2} className="champ" defaultValue={liste.message} maxLength={500} />
+            </div>
+            <div>
+              <label className="etiquette" htmlFor="cagnotte">Lien d&apos;une cagnotte <span className="font-normal text-doux">(facultatif)</span></label>
+              <input id="cagnotte" name="cagnotte" className="champ" inputMode="url" defaultValue={liste.cagnotte} maxLength={500} placeholder="https://www.leetchi.com/…" />
+              <p className="mt-1 text-sm text-doux">Pour un gros cadeau à plusieurs : vos proches verront un bouton « Participer à la cagnotte ».</p>
+            </div>
+            <div>
+              <label className="etiquette" htmlFor="adresse">Adresse de livraison <span className="font-normal text-doux">(facultatif)</span></label>
+              <textarea id="adresse" name="adresse" rows={2} className="champ" defaultValue={liste.adresse} maxLength={300} placeholder="12 rue des Lilas, 75011 Paris" />
+              <p className="mt-1 text-sm text-doux">Visible de toutes les personnes qui ont le lien partagé : pratique pour faire livrer un cadeau.</p>
             </div>
             <label className="flex items-start gap-3 rounded-2xl bg-creme p-4 text-sm">
               <input type="checkbox" name="surprise" defaultChecked={liste.surprise} className="mt-0.5 size-4 shrink-0 accent-[var(--sapin)]" />

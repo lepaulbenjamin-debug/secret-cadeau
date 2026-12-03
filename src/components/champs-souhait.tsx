@@ -9,7 +9,7 @@ import { prixSaisi } from "@/lib/format";
 /** Un lien Amazon, complet ou court (amzn.eu, a.co…). */
 const AMAZON = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:amazon\.[a-z.]{2,6}|amzn\.(?:eu|to|com)|a\.co)(?:[/?#]|$)/i;
 
-type Valeurs = { titre?: string; lien?: string; prix?: number | null; note?: string; image?: string };
+type Valeurs = { titre?: string; lien?: string; prix?: number | null; note?: string; image?: string; coupDeCoeur?: boolean; occasionOk?: boolean; rubrique?: string };
 
 /**
  * Les champs d'une idée de cadeau, partagés par l'ajout et la modification.
@@ -136,6 +136,21 @@ export function ChampsSouhait({ v = {}, id, jeton }: { v?: Valeurs; id: string; 
           <label className="etiquette" htmlFor={`note-${id}`}>Précision <span className="font-normal text-doux">(taille, couleur…)</span></label>
           <input id={`note-${id}`} name="note" className="champ" defaultValue={v.note} maxLength={300} />
         </div>
+      </div>
+      <div>
+        <label className="etiquette" htmlFor={`rubrique-${id}`}>Rubrique <span className="font-normal text-doux">(facultatif, pour ranger la liste)</span></label>
+        <input id={`rubrique-${id}`} name="rubrique" className="champ" defaultValue={v.rubrique} maxLength={30} list="rubriques-courantes" placeholder="Livres, Maison, Jeux…" />
+        <datalist id="rubriques-courantes">
+          {["Livres", "Jeux", "Maison", "Mode", "High-tech", "Beauté", "Sport", "Cuisine", "Sorties"].map((r) => <option key={r} value={r} />)}
+        </datalist>
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="coupDeCoeur" defaultChecked={v.coupDeCoeur} className="size-4 accent-[var(--cerise)]" /> ❤️ Coup de cœur
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="occasionOk" defaultChecked={v.occasionOk} className="size-4 accent-[var(--sapin)]" /> ♻️ Occasion ou équivalent accepté
+        </label>
       </div>
     </div>
   );

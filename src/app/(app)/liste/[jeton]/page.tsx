@@ -10,6 +10,7 @@ import { SeSouvenir } from "@/components/se-souvenir";
 import { lienAffiche } from "@/lib/affiliation";
 import { compteARebours, dateLongue, domaine } from "@/lib/format";
 import { titreListe } from "@/lib/occasions";
+import { ordonner } from "@/lib/idees";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: "Liste de cadeaux", robots: { index: false, follow: false } };
@@ -22,7 +23,7 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
     include: {
       idees: {
         orderBy: { creeLe: "asc" },
-        select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, jetonReserve: true, reserveCompteId: true },
+        select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true, reserveCompteId: true },
       },
     },
   });
@@ -34,9 +35,9 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
 
   const titre = titreListe(liste);
   const rebours = liste.date ? compteARebours(liste.date) : null;
-  const idees = liste.idees.map((i) => {
+  const idees = ordonner(liste.idees).map((i) => {
     const l = i.lien ? lienAffiche(i.lien) : { url: "", affilie: false };
-    return { id: i.id, titre: i.titre, url: l.url, affilie: l.affilie, domaine: i.lien ? domaine(i.lien) : "", image: i.image, prix: i.prix, note: i.note, reserve: !proprioConnecte && i.jetonReserve !== "" };
+    return { id: i.id, titre: i.titre, url: l.url, affilie: l.affilie, domaine: i.lien ? domaine(i.lien) : "", image: i.image, prix: i.prix, note: i.note, coupDeCoeur: i.coupDeCoeur, occasionOk: i.occasionOk, entete: i.entete, reserve: !proprioConnecte && i.jetonReserve !== "" };
   });
 
   return (
@@ -62,6 +63,21 @@ export default async function ListePartagee({ params }: { params: Promise<{ jeto
               : `Touchez « Je m'en occupe » sur le cadeau que vous offrez : les autres éviteront le doublon.`}
         </p>
         <LienListeExterne lien={liste.listeExterne} />
+        {(liste.cagnotte || liste.adresse) && (
+          <div className="mb-3 space-y-2 rounded-xl bg-creme p-3 text-sm">
+            {liste.cagnotte && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span>💶 Un cadeau à plusieurs ?</span>
+                <a href={liste.cagnotte} target="_blank" rel="noopener noreferrer nofollow" className="bouton !min-h-8 !px-3 text-sm">Participer à la cagnotte</a>
+              </p>
+            )}
+            {liste.adresse && (
+              <p>
+                <span className="font-semibold">📦 Adresse de livraison :</span> <span className="whitespace-pre-line">{liste.adresse}</span>
+              </p>
+            )}
+          </div>
+        )}
         {idees.length > 0 && <IdeesPartagees jetonPartage={jeton} idees={idees} duCompte={duCompte} proprioConnecte={proprioConnecte} surprise={liste.surprise} prenomFete={liste.prenom} pourAutre={liste.pourAutre} />}
       </section>
 

@@ -6,4 +6,4 @@
 export const marqueParticipant = (participantId: string) => `p:${participantId}`;
 
 /** Les champs d'une idée de liste rattachée, lus pour un tirage. */
-export const champsIdeeListe = { id: true, titre: true, lien: true, image: true, prix: true, note: true, jetonReserve: true } as const;
+export const champsIdeeListe = { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true } as const;

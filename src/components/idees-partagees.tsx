@@ -6,6 +6,7 @@ import { useSyncExternalStore, useTransition } from "react";
 import { annulerReservation, reserverIdee } from "@/app/actions-listes";
 
 import { estProprioDe, jetonAppareil } from "./memoire";
+import { EnteteRubrique, MarquesIdee } from "./souhait";
 import { euros } from "@/lib/format";
 
 export type IdeePartagee = {
@@ -17,6 +18,9 @@ export type IdeePartagee = {
   image: string;
   prix: number | null;
   note: string;
+  coupDeCoeur: boolean;
+  occasionOk: boolean;
+  entete: string | null;
   /** Réservé par quelqu'un (on ne sait jamais qui). */
   reserve: boolean;
 };
@@ -153,6 +157,7 @@ export function IdeesPartagees({
           const parMoi = reservee && (miennes.includes(s.id) || duCompte.includes(s.id));
           return (
             <li key={s.id} className="py-3">
+              <EnteteRubrique titre={s.entete} />
               <div className="flex items-start gap-3">
                 {s.image && (
                   // eslint-disable-next-line @next/next/no-img-element -- image d'un site tiers, de n'importe quel domaine
@@ -161,6 +166,7 @@ export function IdeesPartagees({
                 <div className="min-w-0 flex-1">
                   <p className={`font-semibold ${reservee && !parMoi ? "text-doux line-through" : ""}`}>{s.titre}</p>
                   {s.note && <p className="text-sm text-doux">{s.note}</p>}
+                  <MarquesIdee coupDeCoeur={s.coupDeCoeur} occasionOk={s.occasionOk} />
                   {s.url && (
                     <a href={s.url} target="_blank" rel={s.affilie ? "sponsored noopener nofollow" : "noopener noreferrer nofollow"} className="mt-0.5 inline-flex items-center gap-1 text-sm font-medium text-sapin underline">
                       {s.domaine || "Voir"} <ExternalLink size={13} />

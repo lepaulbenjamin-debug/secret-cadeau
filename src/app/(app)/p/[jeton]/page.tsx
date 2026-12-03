@@ -35,6 +35,7 @@ import { compteCourant } from "@/lib/compte/session";
 import { compteARebours, dateLongue } from "@/lib/format";
 import { champsIdeeListe, marqueParticipant } from "@/lib/liste-rattachee";
 import { titreListe } from "@/lib/occasions";
+import { ordonner } from "@/lib/idees";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -50,7 +51,7 @@ export async function generateMetadata({ params }: { params: Promise<{ jeton: st
   return { title: "Mon espace", robots: { index: false, follow: false }, manifest: `/p/${jeton}/manifest.webmanifest` };
 }
 
-const champsSouhait = { id: true, titre: true, lien: true, image: true, prix: true, note: true, reserveParId: true } as const;
+const champsSouhait = { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, reserveParId: true } as const;
 
 export default async function EspacePerso({
   params,
@@ -76,7 +77,7 @@ export default async function EspacePerso({
     prisma.souhait.findMany({
       where: { participantId: moi.id },
       orderBy: { creeLe: "asc" },
-      select: { id: true, titre: true, lien: true, image: true, prix: true, note: true },
+      select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true },
     }),
     // ⚠️ Ni `jeton` ni `destinataireId` des autres : ce sont leurs secrets.
     prisma.participant.findMany({
@@ -103,7 +104,7 @@ export default async function EspacePerso({
     moi.listeId
       ? prisma.liste.findUnique({
           where: { id: moi.listeId },
-          select: { jetonProprio: true, prenom: true, occasion: true, idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true } } },
+          select: { jetonProprio: true, prenom: true, occasion: true, idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true } } },
         })
       : null,
     compte && !moi.listeId
@@ -158,10 +159,10 @@ export default async function EspacePerso({
   const nbIdees = (p: Personne) => p.souhaits.length + (p.liste?.idees.length ?? 0);
   const toutesSesIdees = (p: Personne) => (
     <>
-      {p.souhaits.map((s) => (
+      {ordonner(p.souhaits).map((s) => (
         <Souhait key={s.id} s={s} barre={Boolean(s.reserveParId && s.reserveParId !== moi.id)} pied={pied(s)} />
       ))}
-      {p.liste?.idees.map((i) => (
+      {ordonner(p.liste?.idees ?? []).map((i) => (
         <Souhait key={i.id} s={i} barre={Boolean(i.jetonReserve && i.jetonReserve !== maMarque)} pied={piedListe(i)} />
       ))}
     </>
@@ -314,7 +315,7 @@ export default async function EspacePerso({
         )}
         {mesSouhaits.length > 0 && (
           <ul className="mt-2 divide-y divide-trait">
-            {mesSouhaits.map((s) => (
+            {ordonner(mesSouhaits).map((s) => (
               <Souhait
                 key={s.id}
                 s={s}
@@ -361,14 +362,13 @@ export default async function EspacePerso({
             </p>
             {maListe.idees.length > 0 && (
               <ul className="divide-y divide-trait">
-                {maListe.idees.map((i) => (
+                {ordonner(maListe.idees).map((i) => (
                   <Souhait key={i.id} s={i} />
                 ))}
               </ul>
             )}
-            {mesSouhaits.length > 0 && (
-              <TransfererIdees jeton={jeton} nombre={mesSouhaits.length} titre={titreListe(maListe)} />
-            )}
+            {/* Toujours présent : après le transfert il n'y a plus d'idée ici, mais le message de confirmation doit rester. */}
+            <TransfererIdees jeton={jeton} nombre={mesSouhaits.length} titre={titreListe(maListe)} />
             <div className="flex flex-wrap items-center gap-4">
               <Link href={`/ma-liste/${maListe.jetonProprio}`} className="font-medium text-sapin underline">Modifier cette liste</Link>
               <BoutonAction

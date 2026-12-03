@@ -49,6 +49,13 @@ export const GUIDES: PageSite[] = [
     maj: "2026-11-06",
   },
   {
+    chemin: "/idees-cadeaux",
+    titre: "Idées de cadeaux : notre conseiller en 3 questions",
+    court: "Trouver une idée",
+    description: "En panne d'inspiration ? Trouvez une idée de cadeau en 3 questions : pour qui, ses goûts, votre budget. Avec des idées sans objet et des « bons pour » à imprimer.",
+    maj: "2026-12-04",
+  },
+  {
     chemin: "/idees-cadeaux-jeux-de-societe",
     titre: "Quel jeu de société offrir ? Notre conseiller en 5 questions",
     court: "Jeux de société",

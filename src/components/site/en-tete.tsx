@@ -9,7 +9,7 @@ const MENU = [
 
 export function EnTeteSite() {
   return (
-    <header className="border-b border-trait">
+    <header className="border-b border-trait print:hidden">
       <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
         <Link href="/" aria-label="Qui Offre, accueil" className="shrink-0">
           {/* Le texte du logo est bleu marine : illisible sur fond sombre, d'où une seconde version. */}

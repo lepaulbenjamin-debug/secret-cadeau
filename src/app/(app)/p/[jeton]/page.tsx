@@ -395,7 +395,10 @@ export default async function EspacePerso({
           </ul>
         )}
         <div className="mt-4 rounded-2xl bg-creme p-4">
-          <h3 className="mb-3 font-semibold text-sapin">+ Ajouter une idée</h3>
+          <h3 className="mb-1 font-semibold text-sapin">+ Ajouter une idée</h3>
+          <p className="mb-3 text-sm text-doux">
+            En panne d&apos;inspiration ? <a href="/idees-cadeaux" target="_blank" className="underline">Voir notre conseiller d&apos;idées</a>.
+          </p>
           <Formulaire key="ajout" action={ajouterSouhait.bind(null, jeton)} bouton="Ajouter à ma liste" vider>
             <ChampsSouhait id="nouveau" jeton={jeton} />
           </Formulaire>

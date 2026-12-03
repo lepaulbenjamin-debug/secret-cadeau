@@ -2,7 +2,7 @@ import { CalendarDays, Pencil, Share2, Trash2 } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { ajouterIdeeListe, basculerReservationCreateur, modifierIdeeListe, modifierListe, supprimerIdeeListe } from "@/app/actions-listes";
+import { ajouterIdeeListe, basculerReservationCreateur, direMerci, revelerApresFete, modifierIdeeListe, modifierListe, supprimerIdeeListe } from "@/app/actions-listes";
 import { viderListe } from "@/app/actions-import";
 import { BoutonAction } from "@/components/bouton-action";
 import { ChampsSouhait } from "@/components/champs-souhait";
@@ -18,7 +18,7 @@ import { Souhait } from "@/components/souhait";
 import { SupprimerListe } from "@/components/supprimer-liste";
 import { LienRetour } from "@/components/lien-retour";
 import { compteARebours, dateLongue, euros } from "@/lib/format";
-import { OCCASIONS, titreListe } from "@/lib/occasions";
+import { OCCASIONS, titreListe, fetePassee } from "@/lib/occasions";
 import { ordonner } from "@/lib/idees";
 import { prisma } from "@/lib/prisma";
 
@@ -37,12 +37,16 @@ export default async function MaListe({ params, searchParams }: { params: Promis
   const liste = await prisma.liste.findUnique({
     where: { jetonProprio: jeton },
     // `jetonReserve` ne sert qu'à savoir si c'est réservé (liste SANS mode surprise) ; il n'est jamais affiché.
-    include: { idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true, aPlusieurs: true, participations: { select: { montant: true } } } } },
+    include: { idees: { orderBy: { creeLe: "asc" }, select: { id: true, titre: true, lien: true, image: true, prix: true, note: true, coupDeCoeur: true, occasionOk: true, rubrique: true, jetonReserve: true, mot: true, aPlusieurs: true, participations: { select: { montant: true } } } } },
   });
   if (!liste) notFound();
   // ⚠️ Mode surprise : la personne fêtée ne doit pas savoir ce qu'on lui offre. Effacé ici, avant tout affichage.
   // Liste faite POUR QUELQU'UN D'AUTRE : le créateur n'est pas la personne fêtée, il suit (anonymement) et réserve.
-  const suivi = liste.pourAutre || !liste.surprise;
+  // Après la fête, la surprise est levée : la personne découvre ce qui était réservé, et les mots.
+  const apresFete = fetePassee(liste);
+  const suivi = liste.pourAutre || !liste.surprise || apresFete;
+  const mots = apresFete ? liste.idees.filter((i) => i.mot).map((i) => ({ id: i.id, titre: i.titre, mot: i.mot })) : [];
+  for (const i of liste.idees) i.mot = "";
   const marqueCreateur = `c:${liste.id}`;
   const etat = new Map(
     liste.idees.map((i) => [i.id, !suivi || !i.jetonReserve ? "libre" : i.jetonReserve === marqueCreateur ? "moi" : "pris"] as const),
@@ -232,6 +236,50 @@ export default async function MaListe({ params, searchParams }: { params: Promis
           </Formulaire>
         </div>
       </details>
+
+      {apresFete ? (
+        <section className="carte">
+          <h2 className="font-titre text-xl font-semibold">🎉 Après la fête</h2>
+          <p className="mt-1 text-sm text-doux">La surprise est levée : vous voyez ci-dessus ce qui avait été réservé (jamais par qui).</p>
+          {mots.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              {mots.map((x) => (
+                <li key={x.id} className="rounded-xl bg-creme p-3 text-sm">
+                  <span className="font-semibold">💌 {x.titre}</span>
+                  <p className="mt-1 whitespace-pre-line italic">« {x.mot} »</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-4">
+            <Formulaire key="merci" action={direMerci.bind(null, jeton)} bouton="Enregistrer mon merci">
+              <div>
+                <label className="etiquette" htmlFor="merci">Un merci pour vos proches</label>
+                <textarea id="merci" name="merci" rows={3} className="champ" defaultValue={liste.merci} maxLength={500} placeholder="Merci à tous, j'ai été gâté·e ! 🥰" />
+                <p className="mt-1 text-sm text-doux">Il s&apos;affiche en haut de la liste partagée, pour tous ceux qui ont le lien.</p>
+              </div>
+            </Formulaire>
+          </div>
+        </section>
+      ) : (
+        !liste.pourAutre &&
+        liste.surprise && (
+          <details className="carte">
+            <summary className="cursor-pointer font-titre text-xl font-semibold">🎉 La fête est passée ?</summary>
+            <p className="my-3 text-sm text-doux">
+              Découvrez ce qui avait été réservé et les mots laissés par vos proches, puis dites-leur merci.
+              {liste.date ? " Cela se fera tout seul le lendemain de la date de la liste." : ""}
+            </p>
+            <BoutonAction
+              action={revelerApresFete.bind(null, jeton)}
+              confirmation="Lever la surprise ? Vous verrez ce qui a été réservé. C'est définitif."
+              className="bouton w-full"
+            >
+              Oui, lever la surprise
+            </BoutonAction>
+          </details>
+        )
+      )}
 
       <details className="carte border-cerise/30">
         <summary className="cursor-pointer font-titre text-xl font-semibold text-cerise">Supprimer la liste</summary>

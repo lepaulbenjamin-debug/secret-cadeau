@@ -175,7 +175,9 @@ Les tables `Compte`, `Session` et `JetonConnexion` se créent avec la migration
 ## 5 quater. La page de statistiques (`/admin`)
 
 Des chiffres globaux sur l'application (groupes, participants, idées, listes,
-comptes, créations par jour), sans aucune donnée personnelle. Pour y accéder :
+comptes, créations par jour), sans aucune donnée personnelle. Le compte du
+propriétaire y a accès d'office (reconnu par l'empreinte de son adresse, jamais écrite
+en clair : le dépôt est public). Pour donner l'accès à d'autres :
 Vercel → *Environment Variables* → `ADMIN_EMAILS` = l'adresse de votre compte Qui
 Offre (plusieurs : séparées par des virgules), puis **Redeploy**. Connecté avec ce
 compte, un bouton « Statistiques de l'application » apparaît dans « Mon espace ».

@@ -41,6 +41,9 @@ model Groupe {
 
   participants Participant[]
   exclusions   Exclusion[]
+  anciensTirages AncienTirage[]
+  /// Groupe reconduit : le tirage a-t-il évité toutes les paires de la dernière fois ? (null : sans objet)
+  sansRepetition Boolean?
 }
 
 model Participant {
@@ -306,4 +309,18 @@ model JeuAmazon {
   titre    String   @default("")
   bienNote Boolean  @default(false)
   majLe    DateTime @updatedAt
+}
+
+/// Le tirage d'une édition précédente, recopié à la reconduction d'un groupe :
+/// « de » a déjà offert à « pour », le nouveau tirage l'évite. JAMAIS affiché
+/// (l'organisateur ne doit pas connaître le tirage), seul le nombre l'est.
+model AncienTirage {
+  id       String @id @default(cuid())
+  groupeId String
+  groupe   Groupe @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  /// Identifiants de participants du NOUVEAU groupe (sans relation : un retrait ne casse rien).
+  deId     String
+  pourId   String
+
+  @@index([groupeId])
 }

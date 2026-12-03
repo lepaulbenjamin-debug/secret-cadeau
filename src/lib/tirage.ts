@@ -26,14 +26,18 @@ export function melanger<T>(liste: readonly T[], alea: () => number = Math.rando
  * @returns une table « qui offre → à qui », ou `null` si aucun tirage ne
  *          respecte les exclusions.
  */
+export type Fleche = { de: string; pour: string };
+
 export function tirer(
   ids: readonly string[],
   exclusions: readonly Paire[] = [],
   alea: () => number = Math.random,
+  /** Flèches interdites dans UN sens (« a déjà offert à » l'an dernier). */
+  dejaFaites: readonly Fleche[] = [],
 ): Map<string, string> | null {
   if (ids.length < 2) return null;
 
-  const interdit = new Set<string>();
+  const interdit = new Set<string>(dejaFaites.map((f) => `${f.de}>${f.pour}`));
   for (const { a, b } of exclusions) {
     interdit.add(`${a}>${b}`);
     interdit.add(`${b}>${a}`);

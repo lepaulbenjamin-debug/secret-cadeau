@@ -319,7 +319,15 @@ export async function lancerTirage(jetonAdmin: string, _etat: Etat, f: FormData)
   }
 
   const paires = exclusions.map((e) => ({ a: e.aId, b: e.bId }));
-  const resultat = tirer(participants.map((p) => p.id), paires);
+  const ids = participants.map((p) => p.id);
+  // Groupe reconduit : on évite de retomber sur la même personne que la dernière fois…
+  const anciens = (await prisma.ancienTirage.findMany({ where: { groupeId: groupe.id }, select: { deId: true, pourId: true } }))
+    .filter((t) => ids.includes(t.deId) && ids.includes(t.pourId))
+    .map((t) => ({ de: t.deId, pour: t.pourId }));
+  let resultat = anciens.length ? tirer(ids, paires, Math.random, anciens) : null;
+  const sansRepetition = Boolean(resultat);
+  // … et si c'est impossible (petit groupe, exclusions), les exclusions passent avant.
+  resultat ??= tirer(ids, paires);
   if (!resultat) return { erreur: "Impossible de faire un tirage avec ces exclusions. Retirez-en une ou deux." };
   // Garde-fou : on revérifie chaque flèche avant d'enregistrer, quoi qu'il arrive.
   if (!tirageValide(resultat, paires)) return { erreur: "Le tirage n'a pas pu respecter les exclusions. Relancez-le." };
@@ -328,12 +336,19 @@ export async function lancerTirage(jetonAdmin: string, _etat: Etat, f: FormData)
     // Libérer d'abord : `destinataireId` est unique, une écriture croisée échouerait sinon.
     prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null } }),
     ...[...resultat].map(([de, pour]) => prisma.participant.update({ where: { id: de }, data: { destinataireId: pour } })),
-    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: new Date() } }),
+    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: new Date(), sansRepetition: anciens.length ? sansRepetition : null } }),
   ]);
   // L'e-mail « le tirage est fait » part après la réponse : l'organisateur n'attend pas les envois.
   after(() => envoyerRappels({ groupeId: groupe.id }).then((b) => console.log("Rappels du tirage :", JSON.stringify(b))));
   revalidatePath("/", "layout");
-  return { ok: "Le tirage est fait ! Chacun découvre sa personne en ouvrant son lien." };
+  return {
+    ok:
+      anciens.length && sansRepetition
+        ? "Le tirage est fait ! Personne n'a retiré la même personne que la dernière fois."
+        : anciens.length
+          ? "Le tirage est fait ! Il n'était pas possible d'éviter toutes les paires de la dernière fois avec ce groupe."
+          : "Le tirage est fait ! Chacun découvre sa personne en ouvrant son lien.",
+  };
 }
 
 export async function annulerTirage(jetonAdmin: string) {
@@ -344,7 +359,7 @@ export async function annulerTirage(jetonAdmin: string) {
     // Un nouveau tirage mérite un nouvel e-mail « le tirage est fait ».
     prisma.rappel.deleteMany({ where: { type: "tirage", participant: { groupeId: groupe.id } } }),
     prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null } }),
-    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: null } }),
+    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: null, sansRepetition: null } }),
   ]);
   revalidatePath("/", "layout");
 }
@@ -551,4 +566,89 @@ export async function retrouverLiens(_: Etat, f: FormData): Promise<Etat> {
   return {
     ok: "Si cette adresse est associée à un groupe ou à une liste, un e-mail avec vos liens vient de partir. Pensez à regarder dans les indésirables.",
   };
+}
+
+/* ───────────────────────────── Reconduire un groupe ───────────────────────────── */
+
+export type Reconduction = { jetonAdmin: string; nom: string } | { erreur: string };
+
+/** « Noël 2026 » → « Noël 2027 » ; sans année dans le nom, il ne change pas. */
+const nomSuivant = (nom: string) => nom.replace(/\b(20\d{2})\b/, (a) => String(Number(a) + 1));
+
+/**
+ * Une nouvelle édition du même groupe : mêmes participants (coordonnées, compte,
+ * liste rattachée), mêmes exclusions, nouveaux liens, listes d'envies vides. Le
+ * tirage en cours est recopié en « anciens tirages » pour que personne ne
+ * retombe sur la même personne — sans jamais être montré à l'organisateur.
+ */
+export async function reconduireGroupe(jetonAdmin: string): Promise<Reconduction> {
+  const ancien = await prisma.groupe.findUnique({
+    where: { jetonAdmin },
+    include: { participants: { orderBy: { creeLe: "asc" } }, exclusions: true },
+  });
+  if (!ancien) return { erreur: "Groupe introuvable." };
+  if (!ancien.tirageLe) return { erreur: "Faites d'abord le tirage de cette édition." };
+  if (!ancien.participants.length) return { erreur: "Ce groupe n'a aucun participant." };
+
+  const noms = nomsDeCodeAleatoires(ancien.participants.length);
+  // Le nouveau lien de chacun, choisi d'avance : c'est lui (unique) qui relie l'ancien participant au nouveau.
+  const jetons = new Map(ancien.participants.map((p) => [p.id, nouveauJeton()]));
+  const date = ancien.dateEchange ? new Date(ancien.dateEchange) : null;
+  // L'édition suivante : au moins un an plus tard, et dans le futur.
+  if (date) {
+    do date.setFullYear(date.getFullYear() + 1);
+    while (date < new Date());
+  }
+
+  const nouveau = await prisma.groupe.create({
+    data: {
+      nom: nomSuivant(ancien.nom),
+      dateEchange: date,
+      budget: ancien.budget,
+      message: ancien.message,
+      nomsDeCode: ancien.nomsDeCode,
+      emailOrganisateur: ancien.emailOrganisateur,
+      rappelsOrganisateur: ancien.rappelsOrganisateur,
+      compteOrganisateurId: ancien.compteOrganisateurId,
+      jetonAdmin: nouveauJeton(),
+      jetonInvitation: nouveauJeton(),
+      participants: {
+        create: ancien.participants.map((p, i) => ({
+          prenom: p.prenom,
+          nomDeCode: noms[i],
+          jeton: jetons.get(p.id)!,
+          email: p.email,
+          telephone: p.telephone,
+          rappelsEmail: p.rappelsEmail,
+          compteId: p.compteId,
+          listeId: p.listeId,
+          listeExterne: p.listeExterne,
+        })),
+      },
+    },
+    include: { participants: { select: { id: true, jeton: true } } },
+  });
+  const parJeton = new Map(nouveau.participants.map((p) => [p.jeton, p.id]));
+  const versNouveau = new Map(ancien.participants.map((p) => [p.id, parJeton.get(jetons.get(p.id)!)!]));
+  await prisma.$transaction([
+    prisma.exclusion.createMany({
+      data: ancien.exclusions.map((e) => {
+        const [aId, bId] = [versNouveau.get(e.aId)!, versNouveau.get(e.bId)!].sort();
+        return { groupeId: nouveau.id, aId, bId };
+      }),
+    }),
+    prisma.ancienTirage.createMany({
+      data: ancien.participants
+        .filter((p) => p.destinataireId && versNouveau.has(p.destinataireId))
+        .map((p) => ({ groupeId: nouveau.id, deId: versNouveau.get(p.id)!, pourId: versNouveau.get(p.destinataireId!)! })),
+    }),
+  ]);
+  return { jetonAdmin: nouveau.jetonAdmin, nom: nouveau.nom };
+}
+
+/** Oublier le tirage précédent : le prochain tirage sera libre. */
+export async function oublierAnciensTirages(jetonAdmin: string): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  await prisma.ancienTirage.deleteMany({ where: { groupeId: groupe.id } });
+  revalidatePath(`/g/${jetonAdmin}`);
 }

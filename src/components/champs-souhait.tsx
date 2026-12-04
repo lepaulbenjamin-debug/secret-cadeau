@@ -18,7 +18,7 @@ type Valeurs = { titre?: string; lien?: string; prix?: number | null; note?: str
  * remplissent tout seuls quand le site les publie. Un champ déjà rempli par la
  * personne n'est jamais écrasé.
  */
-export function ChampsSouhait({ v = {}, id, jeton, plusieurs = false }: { v?: Valeurs; id: string; jeton: string; /** Proposer « cadeau à plusieurs » (listes de cadeaux). */ plusieurs?: boolean }) {
+export function ChampsSouhait({ v = {}, id, jeton, plusieurs = false, auto = false }: { v?: Valeurs; id: string; jeton: string; /** Proposer « cadeau à plusieurs » (listes de cadeaux). */ plusieurs?: boolean; /** Le lien vient d'être partagé depuis un autre site : chercher ses infos dès l'affichage. */ auto?: boolean }) {
   const [image, setImage] = useState(v.image ?? "");
   const [message, setMessage] = useState("");
   // Une explication plutôt qu'un succès : Amazon n'a rien donné (ou presque).
@@ -79,6 +79,17 @@ export function ChampsSouhait({ v = {}, id, jeton, plusieurs = false }: { v?: Va
       }
     });
   };
+
+  // Lien reçu par « Partager » ou par le bouton de favoris : on le complète tout de suite, une fois.
+  const fait = useRef(false);
+  useEffect(() => {
+    if (!auto || fait.current || !v.lien) return;
+    fait.current = true;
+    dernier.current = "";
+    chercher(v.lien);
+    conteneur.current?.scrollIntoView({ block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule fois, à l'arrivée
+  }, []);
 
   return (
     <div ref={conteneur} className="space-y-3">

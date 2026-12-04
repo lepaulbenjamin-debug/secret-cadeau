@@ -24,6 +24,8 @@ export function manifeste(depart = "/"): MetadataRoute.Manifest {
     theme_color: "#2b2a66",
     lang: "fr",
     categories: ["lifestyle", "social"],
+    // Android : « Partager → Qui Offre » depuis une boutique ouvre /ajouter avec le lien de la page.
+    share_target: { action: "/ajouter", method: "GET", params: { title: "title", text: "text", url: "url" } },
     icons: [
       { src: "/icone-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icone-512.png", sizes: "512x512", type: "image/png" },

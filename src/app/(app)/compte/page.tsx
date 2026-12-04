@@ -152,6 +152,8 @@ export default async function MonEspace() {
         <Link href="/admin" className="bouton bouton-discret w-full">📊 Statistiques de l&apos;application</Link>
       )}
 
+      <Link href="/ajouter" className="block text-sm text-doux underline">💡 Ajouter une idée depuis n&apos;importe quel site (partage Android, bouton de favoris)</Link>
+
       <details className="carte" id="fiche">
         <summary className="cursor-pointer font-titre text-xl font-semibold">📇 Ma fiche cadeaux</summary>
         <p className="my-3 text-sm text-doux">

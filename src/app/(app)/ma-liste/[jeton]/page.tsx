@@ -31,9 +31,9 @@ export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Ma liste de cadeaux", robots: { index: false, follow: false } };
 
-export default async function MaListe({ params, searchParams }: { params: Promise<{ jeton: string }>; searchParams: Promise<{ nouveau?: string }> }) {
+export default async function MaListe({ params, searchParams }: { params: Promise<{ jeton: string }>; searchParams: Promise<{ nouveau?: string; lien?: string; titre?: string }> }) {
   const { jeton } = await params;
-  const { nouveau } = await searchParams;
+  const { nouveau, lien: lienRecu, titre: titreRecu } = await searchParams;
   const liste = await prisma.liste.findUnique({
     where: { jetonProprio: jeton },
     // `jetonReserve` ne sert qu'à savoir si c'est réservé (liste SANS mode surprise) ; il n'est jamais affiché.
@@ -182,7 +182,7 @@ export default async function MaListe({ params, searchParams }: { params: Promis
             En panne d&apos;inspiration ? <a href="/idees-cadeaux" target="_blank" className="underline">Voir notre conseiller d&apos;idées</a>.
           </p>
           <Formulaire key="ajout" action={ajouterIdeeListe.bind(null, jeton)} bouton="Ajouter à ma liste" vider>
-            <ChampsSouhait id="nouveau" jeton={jeton} plusieurs />
+            <ChampsSouhait id="nouveau" jeton={jeton} plusieurs v={lienRecu ? { lien: lienRecu.slice(0, 1000), titre: titreRecu?.slice(0, 120) } : undefined} auto={Boolean(lienRecu)} />
           </Formulaire>
         </div>
         <ImportListe jeton={jeton} listeExterne={liste.listeExterne} />

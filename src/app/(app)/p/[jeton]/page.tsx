@@ -61,10 +61,10 @@ export default async function EspacePerso({
   searchParams,
 }: {
   params: Promise<{ jeton: string }>;
-  searchParams: Promise<{ bienvenue?: string }>;
+  searchParams: Promise<{ bienvenue?: string; lien?: string; titre?: string }>;
 }) {
   const { jeton } = await params;
-  const { bienvenue } = await searchParams;
+  const { bienvenue, lien: lienRecu, titre: titreRecu } = await searchParams;
   const moi = await participantOu404(jeton);
   const groupe = moi.groupe;
 
@@ -400,7 +400,7 @@ export default async function EspacePerso({
             En panne d&apos;inspiration ? <a href="/idees-cadeaux" target="_blank" className="underline">Voir notre conseiller d&apos;idées</a>.
           </p>
           <Formulaire key="ajout" action={ajouterSouhait.bind(null, jeton)} bouton="Ajouter à ma liste" vider>
-            <ChampsSouhait id="nouveau" jeton={jeton} />
+            <ChampsSouhait id="nouveau" jeton={jeton} v={lienRecu ? { lien: lienRecu.slice(0, 1000), titre: titreRecu?.slice(0, 120) } : undefined} auto={Boolean(lienRecu)} />
           </Formulaire>
         </div>
         <ImportListe jeton={jeton} listeExterne={moi.listeExterne} mystere={anonyme} />

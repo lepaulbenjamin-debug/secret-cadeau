@@ -562,6 +562,16 @@ export async function retirerIndice(jeton: string, id: string): Promise<Refus> {
   revalidatePath("/", "layout");
 }
 
+/**
+ * Le Père Noël secret retire une de ses questions (avec la réponse éventuelle) :
+ * une faute, un regret, une question trop directe. Seul celui qui l'a posée le peut.
+ */
+export async function retirerQuestion(jeton: string, id: string): Promise<Refus> {
+  const moi = await participantParJeton(jeton);
+  await prisma.question.deleteMany({ where: { id, pereId: moi.id, indice: false } });
+  revalidatePath("/", "layout");
+}
+
 export async function repondreQuestion(jeton: string, questionId: string, _: Etat, f: FormData): Promise<Etat> {
   const moi = await participantParJeton(jeton);
   const r = texte(f, "reponse", 400);

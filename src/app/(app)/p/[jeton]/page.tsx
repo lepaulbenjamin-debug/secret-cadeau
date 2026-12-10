@@ -12,6 +12,7 @@ import {
   poserQuestion,
   repondreQuestion,
   retirerIndice,
+  retirerQuestion,
   supprimerSouhait,
 } from "@/app/actions";
 import { viderListe } from "@/app/actions-import";
@@ -259,7 +260,12 @@ export default async function EspacePerso({
               <ul className="mt-3 space-y-2">
                 {questionsPosees.map((q) => (
                   <li key={q.id} className="rounded-xl bg-creme p-3 text-sm">
-                    <p className="font-medium">{q.texte}</p>
+                    <div className="flex items-start gap-2">
+                      <p className="min-w-0 flex-1 font-medium">{q.texte}</p>
+                      <BoutonAction action={retirerQuestion.bind(null, jeton, q.id)} confirmation="Retirer cette question ? Elle disparaît aussi de son espace." className="shrink-0 text-doux underline">
+                        Retirer
+                      </BoutonAction>
+                    </div>
                     <p className={q.reponse ? "mt-1 text-sapin" : "mt-1 text-doux italic"}>{q.reponse ? `↳ ${q.reponse}` : "En attente de réponse…"}</p>
                   </li>
                 ))}

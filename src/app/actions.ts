@@ -766,6 +766,18 @@ export async function creerManchesTypes(jetonAdmin: string): Promise<Refus> {
   revalidatePath("/", "layout");
 }
 
+/**
+ * Annule le lancement d'une manche (lancée par erreur) : ses indices cessent d'être
+ * lisibles par les personnes tirées et du mur, et les Pères Noël peuvent à nouveau les
+ * modifier. Les indices ne sont pas supprimés ; les notifications déjà parties ne se
+ * rappellent pas, et qui a déjà lu un indice l'a lu.
+ */
+export async function annulerLancementManche(jetonAdmin: string, id: string): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  await prisma.manche.updateMany({ where: { id, groupeId: groupe.id }, data: { lanceeLe: null } });
+  revalidatePath("/", "layout");
+}
+
 export async function supprimerManche(jetonAdmin: string, id: string): Promise<Refus> {
   const groupe = await groupeParJetonAdmin(jetonAdmin);
   await prisma.manche.deleteMany({ where: { id, groupeId: groupe.id } });

@@ -8,6 +8,7 @@ import {
   changerNomDeCode,
   modifierCoordonnees,
   modifierSouhait,
+  ecrireIndiceManche,
   envoyerIndice,
   poserQuestion,
   repondreQuestion,
@@ -40,6 +41,7 @@ import { assurerNomsDeCode, nomVisible, participantOu404 } from "@/lib/acces";
 import { compteCourant } from "@/lib/compte/session";
 import { compteARebours, dateHeureLongue, dateLongue } from "@/lib/format";
 import { champsIdeeListe, marqueParticipant } from "@/lib/liste-rattachee";
+import { melangerStable } from "@/lib/manches";
 import { bilanPronostics, revelationFaite } from "@/lib/revelation";
 import { titreListe } from "@/lib/occasions";
 import { ordonner } from "@/lib/idees";
@@ -102,7 +104,12 @@ export default async function EspacePerso({
         liste: { select: { idees: { orderBy: { creeLe: "asc" }, select: champsIdeeListe } } },
       },
     }),
-    prisma.question.findMany({ where: { destinataireId: moi.id }, orderBy: { creeLe: "asc" } }),
+    // ⚠️ Un indice de manche n'est lu qu'une fois la manche LANCÉE par l'organisateur.
+    prisma.question.findMany({
+      where: { destinataireId: moi.id, OR: [{ mancheId: null }, { manche: { lanceeLe: { not: null } } }] },
+      orderBy: { creeLe: "asc" },
+      include: { manche: { select: { numero: true, theme: true } } },
+    }),
     prisma.question.findMany({ where: { pereId: moi.id }, orderBy: { creeLe: "asc" } }),
   ]);
 
@@ -132,7 +139,19 @@ export default async function EspacePerso({
   const questionsRecues = recues.filter((q) => !q.indice);
   const indicesRecus = recues.filter((q) => q.indice);
   const questionsPosees = posees.filter((q) => !q.indice);
-  const indicesEnvoyes = posees.filter((q) => q.indice);
+  const indicesEnvoyes = posees.filter((q) => q.indice && !q.mancheId);
+
+  // 🧩 Les manches du groupe, mes indices pour chacune, et le mur (tous les indices, sans nom).
+  const manches = moi.destinataireId ? await prisma.manche.findMany({ where: { groupeId: groupe.id }, orderBy: { numero: "asc" } }) : [];
+  const monIndiceDeManche = new Map(posees.filter((q) => q.mancheId).map((q) => [q.mancheId!, q.texte]));
+  const murOuvert = Boolean(moi.destinataireId) && (Boolean(groupe.murOuvertLe) || revelationFaite(groupe));
+  const mur = murOuvert
+    ? await prisma.question.findMany({
+        // Ni destinataire, ni auteur : seulement le texte, la manche, et « est-ce le mien ? ».
+        where: { indice: true, pere: { groupeId: groupe.id }, OR: [{ mancheId: null }, { manche: { lanceeLe: { not: null } } }] },
+        select: { id: true, texte: true, pereId: true, manche: { select: { numero: true, theme: true } }, pere: { select: { prenom: true } } },
+      })
+    : [];
 
   const destinataire = autres.find((p) => p.id === moi.destinataireId) ?? null;
   // En mode mystère, les autres ne sont que des noms de code — triés comme tels,
@@ -292,6 +311,37 @@ export default async function EspacePerso({
             </div>
           </div>
 
+          {manches.length > 0 && !revelationFaite(groupe) && (
+            <div className="carte space-y-3">
+              <h2 className="font-titre text-xl font-semibold">🧩 Mes indices par manche</h2>
+              <p className="text-sm text-doux">
+                L&apos;organisateur lance les manches pendant la soirée : à chaque lancement, la personne que vous avez tirée
+                reçoit votre indice, sans votre nom. Écrivez-les à l&apos;avance.
+              </p>
+              {manches.map((m) => (
+                <div key={m.id} className="rounded-xl bg-creme p-3">
+                  <p className="font-semibold">Manche {m.numero} · {m.theme}</p>
+                  {m.aide && <p className="text-sm text-doux">{m.aide}</p>}
+                  {m.lanceeLe ? (
+                    <p className="mt-2 text-sm">
+                      {monIndiceDeManche.has(m.id) ? (
+                        <>✓ Lancée, votre indice est parti : « {monIndiceDeManche.get(m.id)} »</>
+                      ) : (
+                        <span className="text-doux">Lancée sans indice de votre part.</span>
+                      )}
+                    </p>
+                  ) : (
+                    <div className="mt-2">
+                      <Formulaire key={m.id} action={ecrireIndiceManche.bind(null, jeton, m.id)} bouton={monIndiceDeManche.has(m.id) ? "Modifier mon indice" : "Enregistrer mon indice"} boutonClass="bouton bouton-discret !min-h-9 text-sm" className="space-y-2">
+                        <textarea name="texte" rows={2} className="champ" maxLength={200} defaultValue={monIndiceDeManche.get(m.id) ?? ""} placeholder="Un indice sur vous, sans vous trahir…" aria-label={`Votre indice pour la manche ${m.numero}`} />
+                      </Formulaire>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="carte">
             <h2 className="font-titre text-xl font-semibold">🎅 Lui glisser un indice</h2>
             <p className="mt-1 text-sm text-doux">
@@ -391,10 +441,37 @@ export default async function EspacePerso({
           <ol className="mt-3 space-y-2">
             {indicesRecus.map((q, n) => (
               <li key={q.id} className="rounded-xl bg-creme p-3 text-sm">
-                <span className="font-semibold text-cerise">Indice n° {n + 1} :</span> {q.texte}
+                <span className="font-semibold text-cerise">{q.manche ? `Manche ${q.manche.numero} · ${q.manche.theme} :` : `Indice n° ${n + 1} :`}</span> {q.texte}
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {/* 🧩 Le mur d'indices : tous les indices du groupe, sans nom */}
+      {murOuvert && mur.length > 0 && (
+        <section className="carte space-y-3">
+          <h2 className="font-titre text-xl font-semibold">🧩 Le mur d&apos;indices</h2>
+          <p className="text-sm text-doux">
+            Tous les indices du groupe, sans nom. Qui a écrit quoi ? Discutez, soupçonnez, interrogez-vous les uns les autres…
+            {revelationFaite(groupe) && !anonyme ? " La révélation a eu lieu : les auteurs sont maintenant indiqués." : ""}
+          </p>
+          {[...new Map(mur.map((q) => [q.manche ? `${q.manche.numero}` : "libre", q.manche ? `Manche ${q.manche.numero} · ${q.manche.theme}` : "Indices libres"])).entries()]
+            .sort(([a], [b]) => (a === "libre" ? 99 : Number(a)) - (b === "libre" ? 99 : Number(b)))
+            .map(([cle, titre]) => (
+              <div key={cle}>
+                <h3 className="mb-1 text-xs font-semibold tracking-wide text-doux uppercase">{titre}</h3>
+                <ul className="space-y-2">
+                  {melangerStable(mur.filter((q) => (q.manche ? `${q.manche.numero}` : "libre") === cle)).map((q) => (
+                    <li key={q.id} className="rounded-xl bg-creme p-3 text-sm">
+                      « {q.texte} »
+                      {q.pereId === moi.id && <span className="ml-2 text-xs font-medium text-sapin">✍️ Le vôtre</span>}
+                      {revelationFaite(groupe) && !anonyme && q.pereId !== moi.id && <span className="ml-2 text-xs text-doux">— {q.pere.prenom}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
         </section>
       )}
 

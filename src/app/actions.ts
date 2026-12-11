@@ -12,9 +12,10 @@ import { nouveauJeton } from "@/lib/jeton";
 import { nomDeCodeAleatoire, nomsDeCodeAleatoires } from "@/lib/noms-de-code";
 import { prisma } from "@/lib/prisma";
 import { dateOuNull, emailFacultatif, entierPositif, lireIdee, texte } from "@/lib/saisie";
-import { messageIndice, messageQuestion, messageReponse } from "@/lib/push";
+import { messageIndice, messageManche, messageQuestion, messageReponse } from "@/lib/push";
 import { envoyerPush, signalerNouvellesIdees } from "@/lib/push-serveur";
 import { envoyerAjustements, envoyerBienvenueOrganisateur, envoyerLiensRetrouves, envoyerRappels, prevenirRevelation } from "@/lib/rappels-serveur";
+import { MANCHES_TYPES, MAX_MANCHES, THEMES } from "@/lib/manches";
 import { dateHeureParis, revelationFaite } from "@/lib/revelation";
 import { echangerTirages, retirerDuTirage, tirageValide, tirer } from "@/lib/tirage";
 
@@ -337,7 +338,8 @@ export async function lancerTirage(jetonAdmin: string, _etat: Etat, f: FormData)
     // Libérer d'abord : `destinataireId` est unique, une écriture croisée échouerait sinon.
     prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null, pronosticId: null } }),
     ...[...resultat].map(([de, pour]) => prisma.participant.update({ where: { id: de }, data: { destinataireId: pour } })),
-    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: new Date(), sansRepetition: anciens.length ? sansRepetition : null, reveleLe: null, revelationNotifieeLe: null } }),
+    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: new Date(), sansRepetition: anciens.length ? sansRepetition : null, reveleLe: null, revelationNotifieeLe: null, murOuvertLe: null } }),
+    prisma.manche.updateMany({ where: { groupeId: groupe.id }, data: { lanceeLe: null } }),
   ]);
   // L'e-mail « le tirage est fait » part après la réponse : l'organisateur n'attend pas les envois.
   after(() => envoyerRappels({ groupeId: groupe.id }).then((b) => console.log("Rappels du tirage :", JSON.stringify(b))));
@@ -360,7 +362,8 @@ export async function annulerTirage(jetonAdmin: string) {
     // Un nouveau tirage mérite un nouvel e-mail « le tirage est fait ».
     prisma.rappel.deleteMany({ where: { type: "tirage", participant: { groupeId: groupe.id } } }),
     prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null, pronosticId: null } }),
-    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: null, sansRepetition: null, reveleLe: null, revelationNotifieeLe: null } }),
+    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: null, sansRepetition: null, reveleLe: null, revelationNotifieeLe: null, murOuvertLe: null } }),
+    prisma.manche.updateMany({ where: { groupeId: groupe.id }, data: { lanceeLe: null } }),
   ]);
   revalidatePath("/", "layout");
 }
@@ -549,7 +552,7 @@ export async function envoyerIndice(jeton: string, _: Etat, f: FormData): Promis
   if (!moi.destinataireId) return { erreur: "Le tirage n'est pas encore fait." };
   const t = texte(f, "texte", 200);
   if (!t) return { erreur: "Votre indice est vide." };
-  if ((await prisma.question.count({ where: { pereId: moi.id, indice: true } })) >= 10) return { erreur: "10 indices au maximum : gardez un peu de mystère !" };
+  if ((await prisma.question.count({ where: { pereId: moi.id, indice: true, mancheId: null } })) >= 10) return { erreur: "10 indices au maximum : gardez un peu de mystère !" };
   await prisma.question.create({ data: { pereId: moi.id, destinataireId: moi.destinataireId, texte: t, indice: true } });
   const destinataire = await prisma.participant.findUnique({ where: { id: moi.destinataireId }, select: { id: true, jeton: true } });
   if (destinataire) after(() => envoyerPush([destinataire.id], messageIndice(moi.groupe.nom, destinataire.jeton)).then(() => {}));
@@ -559,7 +562,7 @@ export async function envoyerIndice(jeton: string, _: Etat, f: FormData): Promis
 
 export async function retirerIndice(jeton: string, id: string): Promise<Refus> {
   const moi = await participantParJeton(jeton);
-  await prisma.question.deleteMany({ where: { id, pereId: moi.id, indice: true } });
+  await prisma.question.deleteMany({ where: { id, pereId: moi.id, indice: true, mancheId: null } });
   revalidatePath("/", "layout");
 }
 
@@ -737,4 +740,86 @@ export async function annulerRevelation(jetonAdmin: string): Promise<Refus> {
   const groupe = await groupeParJetonAdmin(jetonAdmin);
   await prisma.groupe.update({ where: { id: groupe.id }, data: { reveleLe: null, revelationNotifieeLe: null } });
   revalidatePath("/", "layout");
+}
+
+/* ───────────────────────────── Manches d'indices et mur ───────────────────────────── */
+
+/** Une manche en plus (« Manche 3 : une manie »). Possible avant comme après le tirage. */
+export async function ajouterManche(jetonAdmin: string, _: Etat, f: FormData): Promise<Etat> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  const theme = texte(f, "theme", 60);
+  if (!theme) return { erreur: "Donnez un thème à la manche." };
+  const derniere = await prisma.manche.findFirst({ where: { groupeId: groupe.id }, orderBy: { numero: "desc" }, select: { numero: true } });
+  if ((derniere?.numero ?? 0) >= MAX_MANCHES) return { erreur: `${MAX_MANCHES} manches au maximum.` };
+  // Un thème connu apporte sa phrase d'aide.
+  const connu = THEMES.find((t) => t.theme.toLowerCase() === theme.toLowerCase());
+  await prisma.manche.create({ data: { groupeId: groupe.id, numero: (derniere?.numero ?? 0) + 1, theme, aide: texte(f, "aide", 160) || connu?.aide || "" } });
+  revalidatePath("/", "layout");
+  return { ok: "Manche ajoutée." };
+}
+
+/** Trois manches pour une soirée type : apéro, repas, dessert. */
+export async function creerManchesTypes(jetonAdmin: string): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  if (await prisma.manche.count({ where: { groupeId: groupe.id } })) return { erreur: "Il y a déjà des manches." };
+  await prisma.manche.createMany({ data: MANCHES_TYPES.map((m, i) => ({ groupeId: groupe.id, numero: i + 1, theme: m.theme, aide: m.aide })) });
+  revalidatePath("/", "layout");
+}
+
+export async function supprimerManche(jetonAdmin: string, id: string): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  await prisma.manche.deleteMany({ where: { id, groupeId: groupe.id } });
+  revalidatePath("/", "layout");
+}
+
+/**
+ * Lance la manche : chacun reçoit l'indice de son Père Noël (s'il en a écrit un),
+ * avec une notification qui ne nomme personne.
+ */
+export async function lancerManche(jetonAdmin: string, id: string): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  if (!groupe.tirageLe) return { erreur: "Faites d'abord le tirage." };
+  const manche = await prisma.manche.findFirst({ where: { id, groupeId: groupe.id } });
+  if (!manche) return { erreur: "Manche introuvable." };
+  const { count } = await prisma.manche.updateMany({ where: { id, lanceeLe: null }, data: { lanceeLe: new Date() } });
+  if (count) {
+    const clues = await prisma.question.findMany({ where: { mancheId: id }, select: { destinataire: { select: { id: true, jeton: true } } } });
+    after(async () => {
+      for (const c of clues) await envoyerPush([c.destinataire.id], messageManche(groupe.nom, c.destinataire.jeton, manche.numero)).catch(() => 0);
+    });
+  }
+  revalidatePath("/", "layout");
+}
+
+/** Ouvre (ou referme) le mur d'indices : tous les indices, sans aucun nom. */
+export async function basculerMur(jetonAdmin: string): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  if (!groupe.tirageLe) return { erreur: "Faites d'abord le tirage." };
+  await prisma.groupe.update({ where: { id: groupe.id }, data: { murOuvertLe: groupe.murOuvertLe ? null : new Date() } });
+  revalidatePath("/", "layout");
+}
+
+/**
+ * Le Père Noël écrit son indice pour une manche. Modifiable tant que la manche
+ * n'est pas lancée ; vide, il est retiré.
+ */
+export async function ecrireIndiceManche(jeton: string, mancheId: string, _: Etat, f: FormData): Promise<Etat> {
+  const moi = await participantParJeton(jeton);
+  if (!moi.destinataireId) return { erreur: "Le tirage n'est pas encore fait." };
+  const manche = await prisma.manche.findFirst({ where: { id: String(mancheId), groupeId: moi.groupeId } });
+  if (!manche) return { erreur: "Manche introuvable." };
+  if (manche.lanceeLe) return { erreur: "Cette manche est déjà lancée : son indice est parti." };
+  const t = texte(f, "texte", 200);
+  if (!t) {
+    await prisma.question.deleteMany({ where: { pereId: moi.id, mancheId: manche.id } });
+    revalidatePath("/", "layout");
+    return { ok: "Indice retiré." };
+  }
+  await prisma.question.upsert({
+    where: { pereId_mancheId: { pereId: moi.id, mancheId: manche.id } },
+    create: { pereId: moi.id, destinataireId: moi.destinataireId, texte: t, indice: true, mancheId: manche.id },
+    update: { texte: t, destinataireId: moi.destinataireId },
+  });
+  revalidatePath("/", "layout");
+  return { ok: "Indice enregistré : il partira au lancement de la manche, sans votre nom." };
 }

@@ -8,6 +8,7 @@ import {
   ajouterManche,
   ajouterParticipants,
   annulerRevelation,
+  annulerLancementManche,
   annulerTirage,
   basculerMur,
   creerManchesTypes,
@@ -253,6 +254,15 @@ export default async function Organisation({
                         <span className="font-semibold">Manche {m.numero} · {m.theme}</span>
                         <span className="block text-doux">{m._count.indices}/{groupe.participants.length} indices écrits{m.lanceeLe ? " · ✓ lancée" : ""}</span>
                       </span>
+                      {m.lanceeLe && (
+                        <BoutonAction
+                          action={annulerLancementManche.bind(null, jeton, m.id)}
+                          confirmation={`Annuler le lancement de la manche ${m.numero} ? Les indices ne seront plus lisibles (les notifications déjà reçues ne se rappellent pas), et vous pourrez la relancer.`}
+                          className="text-sapin underline"
+                        >
+                          Annuler le lancement
+                        </BoutonAction>
+                      )}
                       {!m.lanceeLe && (
                         <BoutonAction action={lancerManche.bind(null, jeton, m.id)} confirmation={`Lancer la manche ${m.numero} ? Chacun reçoit l'indice de son Père Noël.`} className="bouton !min-h-8 !px-3 text-sm">
                           Lancer

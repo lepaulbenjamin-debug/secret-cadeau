@@ -15,7 +15,7 @@ import { dateOuNull, emailFacultatif, entierPositif, lireIdee, texte } from "@/l
 import { messageIndice, messageManche, messageQuestion, messageReponse } from "@/lib/push";
 import { envoyerPush, signalerNouvellesIdees } from "@/lib/push-serveur";
 import { envoyerAjustements, envoyerBienvenueOrganisateur, envoyerLiensRetrouves, envoyerRappels, prevenirRevelation } from "@/lib/rappels-serveur";
-import { MANCHES_TYPES, MAX_MANCHES, THEMES } from "@/lib/manches";
+import { MANCHES_TYPES, MAX_MANCHES, prochainNumero, THEMES } from "@/lib/manches";
 import { dateHeureParis, revelationFaite } from "@/lib/revelation";
 import { echangerTirages, retirerDuTirage, tirageValide, tirer } from "@/lib/tirage";
 
@@ -749,11 +749,12 @@ export async function ajouterManche(jetonAdmin: string, _: Etat, f: FormData): P
   const groupe = await groupeParJetonAdmin(jetonAdmin);
   const theme = texte(f, "theme", 60);
   if (!theme) return { erreur: "Donnez un thème à la manche." };
-  const derniere = await prisma.manche.findFirst({ where: { groupeId: groupe.id }, orderBy: { numero: "desc" }, select: { numero: true } });
-  if ((derniere?.numero ?? 0) >= MAX_MANCHES) return { erreur: `${MAX_MANCHES} manches au maximum.` };
+  const existantes = (await prisma.manche.findMany({ where: { groupeId: groupe.id }, select: { numero: true } })).map((m) => m.numero);
+  if (existantes.length >= MAX_MANCHES) return { erreur: `${MAX_MANCHES} manches au maximum.` };
+  const numero = prochainNumero(existantes);
   // Un thème connu apporte sa phrase d'aide.
   const connu = THEMES.find((t) => t.theme.toLowerCase() === theme.toLowerCase());
-  await prisma.manche.create({ data: { groupeId: groupe.id, numero: (derniere?.numero ?? 0) + 1, theme, aide: texte(f, "aide", 160) || connu?.aide || "" } });
+  await prisma.manche.create({ data: { groupeId: groupe.id, numero, theme, aide: texte(f, "aide", 160) || connu?.aide || "" } });
   revalidatePath("/", "layout");
   return { ok: "Manche ajoutée." };
 }

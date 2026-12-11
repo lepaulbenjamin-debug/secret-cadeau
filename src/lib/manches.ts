@@ -22,3 +22,11 @@ export function melangerStable<T extends { id: string }>(liste: readonly T[]): T
   const h = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   return [...liste].sort((a, b) => h(a.id) - h(b.id) || a.id.localeCompare(b.id));
 }
+
+/** Le premier numéro de manche libre : une manche supprimée est remplacée à sa place (« Manche 1 »), pas en fin de liste. */
+export function prochainNumero(pris: readonly number[]): number {
+  const p = new Set(pris);
+  let n = 1;
+  while (p.has(n)) n++;
+  return n;
+}

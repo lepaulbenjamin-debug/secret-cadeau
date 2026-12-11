@@ -5,11 +5,15 @@ import { notFound, redirect } from "next/navigation";
 
 import {
   ajouterExclusion,
+  ajouterManche,
   ajouterParticipants,
   annulerRevelation,
   annulerTirage,
+  basculerMur,
+  creerManchesTypes,
   desisterApresTirage,
   echangerTirage,
+  lancerManche,
   lancerTirage,
   modifierGroupe,
   modifierParticipant,
@@ -19,6 +23,7 @@ import {
   retirerExclusion,
   retirerParticipant,
   revelerDans,
+  supprimerManche,
 } from "@/app/actions";
 import { AjoutExclusion } from "@/components/ajout-exclusion";
 import { BoutonAction } from "@/components/bouton-action";
@@ -38,6 +43,7 @@ import { compteARebours, dateHeureLongue, dateLongue } from "@/lib/format";
 import { assurerNomsDeCode } from "@/lib/acces";
 import { nouveauJeton } from "@/lib/jeton";
 import { prisma } from "@/lib/prisma";
+import { THEMES } from "@/lib/manches";
 import { revelationFaite, versChampParis } from "@/lib/revelation";
 
 export const metadata: Metadata = { title: "Organisation", robots: { index: false, follow: false } };
@@ -84,6 +90,8 @@ export default async function Organisation({
   // Seul le NOMBRE de pronostics est lu : jamais qui pronostique quoi.
   const nbPronostics = tire ? await prisma.participant.count({ where: { groupeId: groupe.id, NOT: { pronosticId: null } } }) : 0;
   const reveleeMaintenant = revelationFaite(groupe);
+  // Manches : seulement leurs thèmes et le NOMBRE d'indices écrits (jamais leur contenu ni leurs auteurs).
+  const manches = tire ? await prisma.manche.findMany({ where: { groupeId: groupe.id }, orderBy: { numero: "asc" }, include: { _count: { select: { indices: true } } } }) : [];
   // Seul le NOMBRE est lu : l'ancien tirage lui-même ne doit jamais arriver sur cette page.
   const nbAnciens = tire ? 0 : await prisma.ancienTirage.count({ where: { groupeId: groupe.id } });
   const anonyme = groupe.nomsDeCode;
@@ -225,6 +233,63 @@ export default async function Organisation({
                   </div>
                 </div>
               )}
+            </details>
+            <details className="mt-4 rounded-xl bg-creme p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-sapin">🧩 Manches d&apos;indices et mur</summary>
+              <p className="mt-2 text-sm text-doux">
+                Pendant la soirée, lancez des manches : chaque Père Noël écrit à l&apos;avance un indice sur le thème, et chacun reçoit
+                celui de son Père Noël au lancement. Les conversations font le reste. À la fin, le mur affiche tous les indices
+                sans nom. Vous ne voyez jamais les indices ni qui les écrit.
+              </p>
+              {manches.length === 0 ? (
+                <div className="mt-3">
+                  <BoutonAction action={creerManchesTypes.bind(null, jeton)} className="bouton w-full">Créer 3 manches (apéro, repas, dessert)</BoutonAction>
+                </div>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {manches.map((m) => (
+                    <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-carte p-3 text-sm">
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold">Manche {m.numero} · {m.theme}</span>
+                        <span className="block text-doux">{m._count.indices}/{groupe.participants.length} indices écrits{m.lanceeLe ? " · ✓ lancée" : ""}</span>
+                      </span>
+                      {!m.lanceeLe && (
+                        <BoutonAction action={lancerManche.bind(null, jeton, m.id)} confirmation={`Lancer la manche ${m.numero} ? Chacun reçoit l'indice de son Père Noël.`} className="bouton !min-h-8 !px-3 text-sm">
+                          Lancer
+                        </BoutonAction>
+                      )}
+                      <BoutonAction action={supprimerManche.bind(null, jeton, m.id)} confirmation="Supprimer cette manche et ses indices ?" className="text-doux underline">
+                        Supprimer
+                      </BoutonAction>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {manches.length < 8 && (
+                <div className="mt-3">
+                  <Formulaire action={ajouterManche.bind(null, jeton)} bouton="Ajouter la manche" boutonClass="bouton bouton-discret w-full" vider>
+                    <div>
+                      <label className="etiquette" htmlFor="theme-manche">Une manche de plus : son thème</label>
+                      <input id="theme-manche" name="theme" className="champ" list="themes-manches" maxLength={60} required placeholder="Une manie ou une habitude" />
+                      <datalist id="themes-manches">
+                        {THEMES.map((t) => <option key={t.theme} value={t.theme} />)}
+                      </datalist>
+                    </div>
+                  </Formulaire>
+                </div>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-trait pt-3 text-sm">
+                <span className="min-w-0 flex-1">
+                  {groupe.murOuvertLe ? "🧩 Le mur d'indices est ouvert à tous." : "🧩 Le mur d'indices est fermé. Il s'ouvre aussi tout seul à la révélation."}
+                </span>
+                <BoutonAction
+                  action={basculerMur.bind(null, jeton)}
+                  confirmation={groupe.murOuvertLe ? undefined : "Ouvrir le mur d'indices ? Chacun y verra tous les indices, sans nom."}
+                  className={groupe.murOuvertLe ? "text-doux underline" : "bouton !min-h-8 !px-3 text-sm"}
+                >
+                  {groupe.murOuvertLe ? "Refermer le mur" : "Ouvrir le mur"}
+                </BoutonAction>
+              </div>
             </details>
             <details className="mt-4 rounded-xl bg-creme p-3">
               <summary className="cursor-pointer text-sm font-semibold text-sapin">Échanger les tirages de deux personnes</summary>

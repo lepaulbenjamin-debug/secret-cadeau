@@ -39,6 +39,10 @@ export function messageRevelation(groupe: string, jeton: string): MessagePush {
   return { titre: `🎉 ${groupe}`, corps: "La révélation a commencé : découvrez qui était votre Père Noël secret !", url: `/p/${jeton}`, etiquette: `revelation-${jeton}` };
 }
 
+export function messageManche(groupe: string, jeton: string, numero: number): MessagePush {
+  return { titre: `🧩 ${groupe}`, corps: `Manche ${numero} : un nouvel indice de votre Père Noël secret vous attend.`, url: `/p/${jeton}`, etiquette: `manche-${jeton}-${numero}` };
+}
+
 export function messageReponse(groupe: string, jeton: string): MessagePush {
   return { titre: `💬 ${groupe}`, corps: "La personne que vous avez tirée a répondu à votre question.", url: `/p/${jeton}`, etiquette: `reponse-${jeton}` };
 }

@@ -60,3 +60,10 @@ export function domaine(lien: string): string {
     return "";
   }
 }
+
+/** « jeudi 24 décembre à 20 h 00 » (heure de Paris). */
+export function dateHeureLongue(d: Date): string {
+  const jour = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+  const heure = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", " h ");
+  return `${jour} à ${heure}`;
+}

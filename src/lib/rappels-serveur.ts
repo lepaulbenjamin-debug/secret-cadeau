@@ -256,3 +256,24 @@ export async function envoyerRappelsSuivis(maintenant = new Date()) {
   }
   return bilan;
 }
+
+/**
+ * « La révélation a commencé » : une notification par participant, vers son propre
+ * espace, sans le nom de son Père Noël. Une seule fois par révélation.
+ */
+export async function prevenirRevelation(groupeId: string) {
+  const { count } = await prisma.groupe.updateMany({ where: { id: groupeId, revelationNotifieeLe: null }, data: { revelationNotifieeLe: new Date() } });
+  if (!count) return 0;
+  const { messageRevelation } = await import("./push");
+  const { envoyerPush } = await import("./push-serveur");
+  const ps = await prisma.participant.findMany({ where: { groupeId }, select: { id: true, jeton: true, groupe: { select: { nom: true } } } });
+  for (const p of ps) await envoyerPush([p.id], messageRevelation(p.groupe.nom, p.jeton)).catch(() => 0);
+  return ps.length;
+}
+
+/** Les révélations programmées dont l'heure est venue (tâche du matin). */
+export async function envoyerRevelationsDues(): Promise<number> {
+  const dus = await prisma.groupe.findMany({ where: { reveleLe: { lte: new Date() }, revelationNotifieeLe: null, tirageLe: { not: null } }, select: { id: true }, take: 100 });
+  for (const g of dus) await prevenirRevelation(g.id);
+  return dus.length;
+}

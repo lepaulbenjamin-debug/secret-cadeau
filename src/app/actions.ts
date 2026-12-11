@@ -14,7 +14,8 @@ import { prisma } from "@/lib/prisma";
 import { dateOuNull, emailFacultatif, entierPositif, lireIdee, texte } from "@/lib/saisie";
 import { messageIndice, messageQuestion, messageReponse } from "@/lib/push";
 import { envoyerPush, signalerNouvellesIdees } from "@/lib/push-serveur";
-import { envoyerAjustements, envoyerBienvenueOrganisateur, envoyerLiensRetrouves, envoyerRappels } from "@/lib/rappels-serveur";
+import { envoyerAjustements, envoyerBienvenueOrganisateur, envoyerLiensRetrouves, envoyerRappels, prevenirRevelation } from "@/lib/rappels-serveur";
+import { dateHeureParis, revelationFaite } from "@/lib/revelation";
 import { echangerTirages, retirerDuTirage, tirageValide, tirer } from "@/lib/tirage";
 
 export type Etat = { erreur?: string; ok?: string } | null;
@@ -334,9 +335,9 @@ export async function lancerTirage(jetonAdmin: string, _etat: Etat, f: FormData)
 
   await prisma.$transaction([
     // Libérer d'abord : `destinataireId` est unique, une écriture croisée échouerait sinon.
-    prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null } }),
+    prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null, pronosticId: null } }),
     ...[...resultat].map(([de, pour]) => prisma.participant.update({ where: { id: de }, data: { destinataireId: pour } })),
-    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: new Date(), sansRepetition: anciens.length ? sansRepetition : null } }),
+    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: new Date(), sansRepetition: anciens.length ? sansRepetition : null, reveleLe: null, revelationNotifieeLe: null } }),
   ]);
   // L'e-mail « le tirage est fait » part après la réponse : l'organisateur n'attend pas les envois.
   after(() => envoyerRappels({ groupeId: groupe.id }).then((b) => console.log("Rappels du tirage :", JSON.stringify(b))));
@@ -358,8 +359,8 @@ export async function annulerTirage(jetonAdmin: string) {
     prisma.question.deleteMany({ where: { pere: { groupeId: groupe.id } } }),
     // Un nouveau tirage mérite un nouvel e-mail « le tirage est fait ».
     prisma.rappel.deleteMany({ where: { type: "tirage", participant: { groupeId: groupe.id } } }),
-    prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null } }),
-    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: null, sansRepetition: null } }),
+    prisma.participant.updateMany({ where: { groupeId: groupe.id }, data: { destinataireId: null, tirageAjusteLe: null, pronosticId: null } }),
+    prisma.groupe.update({ where: { id: groupe.id }, data: { tirageLe: null, sansRepetition: null, reveleLe: null, revelationNotifieeLe: null } }),
   ]);
   revalidatePath("/", "layout");
 }
@@ -684,4 +685,56 @@ export async function oublierAnciensTirages(jetonAdmin: string): Promise<Refus> 
   const groupe = await groupeParJetonAdmin(jetonAdmin);
   await prisma.ancienTirage.deleteMany({ where: { groupeId: groupe.id } });
   revalidatePath(`/g/${jetonAdmin}`);
+}
+
+/* ───────────────────────────── Pronostic et révélation ───────────────────────────── */
+
+/**
+ * 🔮 « Qui est mon Père Noël secret ? » : un pronostic privé, modifiable jusqu'à
+ * la révélation. Aucun nom n'est montré à personne avant ce moment-là.
+ */
+export async function pronostiquer(jeton: string, _: Etat, f: FormData): Promise<Etat> {
+  const moi = await participantParJeton(jeton);
+  if (!moi.destinataireId) return { erreur: "Le tirage n'est pas encore fait." };
+  if (revelationFaite(moi.groupe)) return { erreur: "La révélation a eu lieu : il est trop tard pour pronostiquer." };
+  const id = String(f.get("pronostic") ?? "");
+  if (!id) {
+    await prisma.participant.update({ where: { id: moi.id }, data: { pronosticId: null } });
+    revalidatePath("/", "layout");
+    return { ok: "Pronostic retiré." };
+  }
+  const cible = await prisma.participant.findFirst({ where: { id, groupeId: moi.groupeId, NOT: { id: moi.id } }, select: { id: true } });
+  if (!cible) return { erreur: "Choisissez quelqu'un du groupe." };
+  await prisma.participant.update({ where: { id: moi.id }, data: { pronosticId: cible.id } });
+  revalidatePath("/", "layout");
+  return { ok: "Pronostic enregistré ! Réponse à la révélation 🤫" };
+}
+
+/** L'organisateur programme la révélation à une heure précise (heure de Paris). */
+export async function planifierRevelation(jetonAdmin: string, _: Etat, f: FormData): Promise<Etat> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  if (!groupe.tirageLe) return { erreur: "Faites d'abord le tirage." };
+  const quand = dateHeureParis(texte(f, "quand", 16));
+  if (!quand) return { erreur: "Choisissez le jour et l'heure de la révélation." };
+  if (quand.getTime() <= Date.now()) return { erreur: "Choisissez un moment à venir (ou touchez « Révéler maintenant »)." };
+  await prisma.groupe.update({ where: { id: groupe.id }, data: { reveleLe: quand, revelationNotifieeLe: null } });
+  revalidatePath("/", "layout");
+  return { ok: "Révélation programmée : le compte à rebours est lancé chez tous les participants." };
+}
+
+/** Pour tester (ou pour de vrai) : la révélation dans quelques minutes, ou tout de suite (0). */
+export async function revelerDans(jetonAdmin: string, minutes: number): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  if (!groupe.tirageLe) return { erreur: "Faites d'abord le tirage." };
+  const m = Math.min(Math.max(Math.floor(Number(minutes) || 0), 0), 24 * 60);
+  await prisma.groupe.update({ where: { id: groupe.id }, data: { reveleLe: new Date(Date.now() + m * 60_000), revelationNotifieeLe: null } });
+  if (m === 0) after(() => prevenirRevelation(groupe.id));
+  revalidatePath("/", "layout");
+}
+
+/** Annuler la révélation (ou la remettre à zéro pour la rejouer) : les pronostics sont conservés. */
+export async function annulerRevelation(jetonAdmin: string): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  await prisma.groupe.update({ where: { id: groupe.id }, data: { reveleLe: null, revelationNotifieeLe: null } });
+  revalidatePath("/", "layout");
 }

@@ -12,6 +12,7 @@ import {
   poserQuestion,
   repondreQuestion,
   retirerIndice,
+  pronostiquer,
   retirerQuestion,
   supprimerSouhait,
 } from "@/app/actions";
@@ -20,6 +21,7 @@ import { basculerReservationListe, detacherListe } from "@/app/actions-rattacher
 import { BoutonAction } from "@/components/bouton-action";
 import { ChampsSouhait } from "@/components/champs-souhait";
 import { ChoisirListe } from "@/components/choisir-liste";
+import { CompteAReboursRevelation } from "@/components/compte-a-rebours-revelation";
 import { champsFiche, FicheCadeaux } from "@/components/fiche-cadeaux";
 import { CopierLien } from "@/components/copier-lien";
 import { OuvrirSiAncre } from "@/components/ouvrir-si-ancre";
@@ -36,8 +38,9 @@ import { Souhait, type SouhaitAffiche } from "@/components/souhait";
 import { LienRetour } from "@/components/lien-retour";
 import { assurerNomsDeCode, nomVisible, participantOu404 } from "@/lib/acces";
 import { compteCourant } from "@/lib/compte/session";
-import { compteARebours, dateLongue } from "@/lib/format";
+import { compteARebours, dateHeureLongue, dateLongue } from "@/lib/format";
 import { champsIdeeListe, marqueParticipant } from "@/lib/liste-rattachee";
+import { bilanPronostics, revelationFaite } from "@/lib/revelation";
 import { titreListe } from "@/lib/occasions";
 import { ordonner } from "@/lib/idees";
 import { prisma } from "@/lib/prisma";
@@ -139,6 +142,17 @@ export default async function EspacePerso({
   const restants = [...autres]
     .sort((a, b) => nomVisible(a, anonyme).localeCompare(nomVisible(b, anonyme), "fr"));
   const rebours = groupe.dateEchange ? compteARebours(groupe.dateEchange) : null;
+
+  // 🔮🎉 Pronostic et révélation. ⚠️ Le Père Noël n'est LU qu'une fois la révélation faite, côté serveur.
+  const revelation = revelationFaite(groupe);
+  const monPere =
+    revelation && moi.destinataireId
+      ? await prisma.participant.findFirst({ where: { groupeId: groupe.id, destinataireId: moi.id }, select: { id: true, prenom: true, nomDeCode: true } })
+      : null;
+  const bilan = revelation
+    ? bilanPronostics(await prisma.participant.findMany({ where: { groupeId: groupe.id }, select: { id: true, destinataireId: true, pronosticId: true } }))
+    : null;
+  const monPronostic = autres.find((p) => p.id === moi.pronosticId) ?? null;
 
   const pied = (s: SouhaitAffiche & { reserveParId: string | null }) => {
     const parMoi = s.reserveParId === moi.id;
@@ -310,6 +324,64 @@ export default async function EspacePerso({
           <p className="text-sm text-doux">Revenez sur ce lien quand l&apos;organisateur l&apos;aura lancé. En attendant, remplissez votre liste !</p>
         </section>
       )}
+
+      {/* 🔮 Pronostic et 🎉 révélation */}
+      {moi.destinataireId &&
+        (revelation ? (
+          <section className="carte space-y-3 text-center">
+            <h2 className="font-titre text-xl font-semibold">🎉 La révélation</h2>
+            {monPere ? (
+              <>
+                <p className="text-sm text-doux">Votre Père Noël secret, c&apos;était…</p>
+                <p className="apparition font-titre text-4xl font-bold text-cerise">{monPere.prenom}</p>
+                {anonyme && monPere.nomDeCode && <p className="text-sm text-doux">alias {monPere.nomDeCode}</p>}
+                {moi.pronosticId ? (
+                  monPere.id === moi.pronosticId ? (
+                    <p className="rounded-xl bg-sapin-clair p-3 font-semibold text-sapin">🎯 Bravo, vous l&apos;aviez deviné !</p>
+                  ) : (
+                    <p className="rounded-xl bg-creme p-3 text-sm">
+                      Vous pensiez que c&apos;était {monPronostic ? <strong>{monPronostic.prenom}</strong> : "quelqu'un d'autre"}. Raté, mais bien joué 😄
+                    </p>
+                  )
+                ) : (
+                  <p className="text-sm text-doux">Vous n&apos;aviez pas fait de pronostic.</p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-doux">Votre tirage a été ajusté : on ne peut pas révéler votre Père Noël.</p>
+            )}
+            {bilan && bilan.pronostics > 0 && (
+              <p className="text-sm text-doux">
+                Dans le groupe, {bilan.justes} personne{bilan.justes > 1 ? "s" : ""} sur {bilan.pronostics} ayant pronostiqué {bilan.justes > 1 ? "ont" : "a"} deviné juste.
+              </p>
+            )}
+          </section>
+        ) : (
+          <section className="carte space-y-3">
+            <h2 className="font-titre text-xl font-semibold">🔮 Qui est votre Père Noël secret ?</h2>
+            <p className="text-sm text-doux">
+              Faites votre pronostic : à la révélation, vous saurez si vous aviez deviné. Personne ne voit votre choix.
+            </p>
+            {groupe.reveleLe && (
+              <div className="rounded-xl bg-creme p-3 text-center">
+                <p className="text-sm text-doux">La révélation a lieu le {dateHeureLongue(groupe.reveleLe)}, dans</p>
+                <CompteAReboursRevelation cible={groupe.reveleLe.toISOString()} grand />
+              </div>
+            )}
+            <Formulaire action={pronostiquer.bind(null, jeton)} bouton={monPronostic ? "Changer mon pronostic" : "Valider mon pronostic"}>
+              <div>
+                <label className="etiquette" htmlFor="pronostic">Je pense que c&apos;est…</label>
+                <select id="pronostic" name="pronostic" className="champ" defaultValue={moi.pronosticId ?? ""}>
+                  <option value="">Je ne sais pas</option>
+                  {restants.map((p) => (
+                    <option key={p.id} value={p.id}>{nomVisible(p, anonyme)}</option>
+                  ))}
+                </select>
+              </div>
+            </Formulaire>
+            {monPronostic && <p className="text-sm font-medium text-sapin">✓ Votre pronostic : {nomVisible(monPronostic, anonyme)}</p>}
+          </section>
+        ))}
 
       {/* Indices reçus */}
       {indicesRecus.length > 0 && (

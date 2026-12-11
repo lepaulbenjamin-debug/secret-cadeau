@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import {
   ajouterExclusion,
   ajouterParticipants,
+  annulerRevelation,
   annulerTirage,
   desisterApresTirage,
   echangerTirage,
@@ -13,12 +14,15 @@ import {
   modifierGroupe,
   modifierParticipant,
   oublierAnciensTirages,
+  planifierRevelation,
   regenererInvitation,
   retirerExclusion,
   retirerParticipant,
+  revelerDans,
 } from "@/app/actions";
 import { AjoutExclusion } from "@/components/ajout-exclusion";
 import { BoutonAction } from "@/components/bouton-action";
+import { CompteAReboursRevelation } from "@/components/compte-a-rebours-revelation";
 import { ChampsParticipant } from "@/components/champs-participant";
 import { CopierLien } from "@/components/copier-lien";
 import { EchangeTirages } from "@/components/echange-tirages";
@@ -30,10 +34,11 @@ import { ReconduireGroupe } from "@/components/reconduire-groupe";
 import { SeSouvenir } from "@/components/se-souvenir";
 import { SupprimerGroupe } from "@/components/supprimer-groupe";
 import { LienRetour } from "@/components/lien-retour";
-import { compteARebours, dateLongue } from "@/lib/format";
+import { compteARebours, dateHeureLongue, dateLongue } from "@/lib/format";
 import { assurerNomsDeCode } from "@/lib/acces";
 import { nouveauJeton } from "@/lib/jeton";
 import { prisma } from "@/lib/prisma";
+import { revelationFaite, versChampParis } from "@/lib/revelation";
 
 export const metadata: Metadata = { title: "Organisation", robots: { index: false, follow: false } };
 
@@ -76,6 +81,9 @@ export default async function Organisation({
     `🎁 ${prenom}, voici ton lien pour le tirage « ${groupe.nom} » sur Qui Offre. Il est personnel, ne le transfère pas !`;
 
   const tire = Boolean(groupe.tirageLe);
+  // Seul le NOMBRE de pronostics est lu : jamais qui pronostique quoi.
+  const nbPronostics = tire ? await prisma.participant.count({ where: { groupeId: groupe.id, NOT: { pronosticId: null } } }) : 0;
+  const reveleeMaintenant = revelationFaite(groupe);
   // Seul le NOMBRE est lu : l'ancien tirage lui-même ne doit jamais arriver sur cette page.
   const nbAnciens = tire ? 0 : await prisma.ancienTirage.count({ where: { groupeId: groupe.id } });
   const anonyme = groupe.nomsDeCode;
@@ -168,6 +176,56 @@ export default async function Organisation({
               Quelqu&apos;un se désiste ? Touchez <UserMinus size={14} className="inline align-[-2px]" aria-label="se désiste" /> à côté
               de son prénom : le tirage s&apos;ajuste pour une ou deux personnes seulement, sans tout refaire.
             </p>
+            <details className="mt-4 rounded-xl bg-creme p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-sapin">🎉 Pronostics et révélation</summary>
+              <p className="mt-2 text-sm text-doux">
+                Chacun devine qui est son Père Noël secret ({nbPronostics}/{groupe.participants.length} ont déjà fait leur pronostic).
+                Au moment choisi, chacun découvre le sien et sait s&apos;il avait deviné. Vous ne voyez toujours pas qui offre à qui.
+              </p>
+              {groupe.reveleLe ? (
+                <div className="mt-3 space-y-2 rounded-xl bg-carte p-3 text-center">
+                  {reveleeMaintenant ? (
+                    <p className="font-semibold text-sapin">🎉 La révélation a eu lieu le {dateHeureLongue(groupe.reveleLe)}.</p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-doux">Révélation le {dateHeureLongue(groupe.reveleLe)}, dans</p>
+                      <CompteAReboursRevelation cible={groupe.reveleLe.toISOString()} />
+                    </>
+                  )}
+                  <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
+                    {!reveleeMaintenant && (
+                      <BoutonAction action={revelerDans.bind(null, jeton, 0)} confirmation="Révéler maintenant ? Chacun découvre son Père Noël tout de suite." className="font-medium text-sapin underline">
+                        Révéler maintenant
+                      </BoutonAction>
+                    )}
+                    <BoutonAction
+                      action={annulerRevelation.bind(null, jeton)}
+                      confirmation="Annuler la révélation ? Chacun repasse en mode pronostic (les pronostics sont conservés)."
+                      className="font-medium text-cerise underline"
+                    >
+                      {reveleeMaintenant ? "Remettre à zéro (pour rejouer)" : "Annuler la révélation"}
+                    </BoutonAction>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <Formulaire action={planifierRevelation.bind(null, jeton)} bouton="Programmer la révélation" boutonClass="bouton w-full">
+                    <div>
+                      <label className="etiquette" htmlFor="quand">Jour et heure de la révélation</label>
+                      <input id="quand" name="quand" type="datetime-local" required className="champ" defaultValue={groupe.dateEchange ? `${versChampParis(groupe.dateEchange).slice(0, 10)}T20:00` : ""} />
+                      <p className="mt-1 text-sm text-doux">Heure de Paris. Un compte à rebours s&apos;affiche chez chaque participant.</p>
+                    </div>
+                  </Formulaire>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                    <span className="text-doux">Pour tester :</span>
+                    <BoutonAction action={revelerDans.bind(null, jeton, 2)} className="font-medium text-sapin underline">Dans 2 minutes</BoutonAction>
+                    <BoutonAction action={revelerDans.bind(null, jeton, 0)} confirmation="Révéler maintenant ? Chacun découvre son Père Noël tout de suite." className="font-medium text-sapin underline">
+                      Tout de suite
+                    </BoutonAction>
+                  </div>
+                </div>
+              )}
+            </details>
             <details className="mt-4 rounded-xl bg-creme p-3">
               <summary className="cursor-pointer text-sm font-semibold text-sapin">Échanger les tirages de deux personnes</summary>
               <p className="mt-2 mb-3 text-sm text-doux">

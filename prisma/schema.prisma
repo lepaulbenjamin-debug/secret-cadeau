@@ -37,6 +37,10 @@ model Groupe {
   /// Lien d'invitation : chacun s'inscrit lui-même. Régénéré pour couper les inscriptions.
   jetonInvitation String? @unique
   tirageLe     DateTime?
+  /// 🎉 Moment de la révélation : chacun découvre qui était son Père Noël secret (et si son pronostic était juste).
+  reveleLe     DateTime?
+  /// La notification « la révélation a commencé » est partie (une seule fois).
+  revelationNotifieeLe DateTime?
   creeLe       DateTime  @default(now())
 
   participants Participant[]
@@ -61,6 +65,8 @@ model Participant {
   /// Lien d'une liste tenue ailleurs (Amazon, autre site), montré aux autres participants.
   listeExterne String  @default("")
   /// Compte de la personne (facultatif) : son espace apparaît dans « Mon espace ».
+  /// 🔮 Son pronostic : qui est son Père Noël secret ? (identifiant d'un participant du groupe, privé)
+  pronosticId  String?
   /// Une liste de cadeaux (modèle Liste) rattachée à ce tirage : ses idées s'ajoutent à
   /// celles du participant, en direct. Une même liste peut servir à plusieurs tirages.
   listeId      String?

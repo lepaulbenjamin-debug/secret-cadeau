@@ -15,7 +15,7 @@ import { dateOuNull, emailFacultatif, entierPositif, lireIdee, texte } from "@/l
 import { messageIndice, messageManche, messageQuestion, messageReponse } from "@/lib/push";
 import { envoyerPush, signalerNouvellesIdees } from "@/lib/push-serveur";
 import { envoyerAjustements, envoyerBienvenueOrganisateur, envoyerLiensRetrouves, envoyerRappels, prevenirRevelation } from "@/lib/rappels-serveur";
-import { MANCHES_TYPES, MAX_MANCHES, prochainNumero, THEMES } from "@/lib/manches";
+import { MAX_MANCHES, prochainNumero, SUGGESTIONS, sujetsPossibles, typeManche } from "@/lib/manches";
 import { dateHeureParis, revelationFaite } from "@/lib/revelation";
 import { echangerTirages, retirerDuTirage, tirageValide, tirer } from "@/lib/tirage";
 
@@ -744,27 +744,31 @@ export async function annulerRevelation(jetonAdmin: string): Promise<Refus> {
 
 /* ───────────────────────────── Manches d'indices et mur ───────────────────────────── */
 
-/** Une manche en plus (« Manche 3 : une manie »). Possible avant comme après le tirage. */
-export async function ajouterManche(jetonAdmin: string, _: Etat, f: FormData): Promise<Etat> {
-  const groupe = await groupeParJetonAdmin(jetonAdmin);
-  const theme = texte(f, "theme", 60);
-  if (!theme) return { erreur: "Donnez un thème à la manche." };
-  const existantes = (await prisma.manche.findMany({ where: { groupeId: groupe.id }, select: { numero: true } })).map((m) => m.numero);
+/** Crée une manche au premier numéro libre (une manche supprimée reprend sa place). */
+async function creerManche(groupeId: string, m: { theme: string; aide: string; type: string }): Promise<Etat> {
+  const existantes = (await prisma.manche.findMany({ where: { groupeId }, select: { numero: true } })).map((x) => x.numero);
   if (existantes.length >= MAX_MANCHES) return { erreur: `${MAX_MANCHES} manches au maximum.` };
-  const numero = prochainNumero(existantes);
-  // Un thème connu apporte sa phrase d'aide.
-  const connu = THEMES.find((t) => t.theme.toLowerCase() === theme.toLowerCase());
-  await prisma.manche.create({ data: { groupeId: groupe.id, numero, theme, aide: texte(f, "aide", 160) || connu?.aide || "" } });
+  await prisma.manche.create({ data: { groupeId, numero: prochainNumero(existantes), theme: m.theme, aide: m.aide, type: typeManche(m.type) } });
   revalidatePath("/", "layout");
   return { ok: "Manche ajoutée." };
 }
 
-/** Trois manches pour une soirée type : apéro, repas, dessert. */
-export async function creerManchesTypes(jetonAdmin: string): Promise<Refus> {
+/** Une manche à la main : son thème, sa consigne, et sa sorte (sur soi, sur quelqu'un d'autre, libre). */
+export async function ajouterManche(jetonAdmin: string, _: Etat, f: FormData): Promise<Etat> {
   const groupe = await groupeParJetonAdmin(jetonAdmin);
-  if (await prisma.manche.count({ where: { groupeId: groupe.id } })) return { erreur: "Il y a déjà des manches." };
-  await prisma.manche.createMany({ data: MANCHES_TYPES.map((m, i) => ({ groupeId: groupe.id, numero: i + 1, theme: m.theme, aide: m.aide })) });
-  revalidatePath("/", "layout");
+  const theme = texte(f, "theme", 60);
+  if (!theme) return { erreur: "Donnez un thème à la manche." };
+  const type = typeManche(texte(f, "type", 10));
+  return creerManche(groupe.id, { theme, aide: texte(f, "aide", 300), type });
+}
+
+/** Une manche suggérée, en un geste (voir SUGGESTIONS). */
+export async function ajouterMancheSuggeree(jetonAdmin: string, index: number): Promise<Refus> {
+  const groupe = await groupeParJetonAdmin(jetonAdmin);
+  const s = SUGGESTIONS[Math.floor(Number(index))];
+  if (!s) return { erreur: "Suggestion introuvable." };
+  const r = await creerManche(groupe.id, s);
+  if (r?.erreur) return { erreur: r.erreur };
 }
 
 /**
@@ -828,10 +832,19 @@ export async function ecrireIndiceManche(jeton: string, mancheId: string, _: Eta
     revalidatePath("/", "layout");
     return { ok: "Indice retiré." };
   }
+  // Manche « sur quelqu'un d'autre » : le sujet n'est NI l'auteur NI la personne à qui il offre.
+  let sujetId: string | null = null;
+  if (typeManche(manche.type) === "tiers") {
+    const choix = String(f.get("sujet") ?? "");
+    const membres = await prisma.participant.findMany({ where: { groupeId: moi.groupeId }, select: { id: true } });
+    const ok = sujetsPossibles(membres, moi.id, moi.destinataireId).some((p) => p.id === choix);
+    if (!ok) return { erreur: "Choisissez de qui parle votre indice : ni vous, ni la personne à qui vous offrez." };
+    sujetId = choix;
+  }
   await prisma.question.upsert({
     where: { pereId_mancheId: { pereId: moi.id, mancheId: manche.id } },
-    create: { pereId: moi.id, destinataireId: moi.destinataireId, texte: t, indice: true, mancheId: manche.id },
-    update: { texte: t, destinataireId: moi.destinataireId },
+    create: { pereId: moi.id, destinataireId: moi.destinataireId, texte: t, indice: true, mancheId: manche.id, sujetId },
+    update: { texte: t, destinataireId: moi.destinataireId, sujetId },
   });
   revalidatePath("/", "layout");
   return { ok: "Indice enregistré : il partira au lancement de la manche, sans votre nom." };

@@ -11,7 +11,7 @@ import {
   annulerLancementManche,
   annulerTirage,
   basculerMur,
-  creerManchesTypes,
+  ajouterMancheSuggeree,
   desisterApresTirage,
   echangerTirage,
   lancerManche,
@@ -44,7 +44,7 @@ import { compteARebours, dateHeureLongue, dateLongue } from "@/lib/format";
 import { assurerNomsDeCode } from "@/lib/acces";
 import { nouveauJeton } from "@/lib/jeton";
 import { prisma } from "@/lib/prisma";
-import { THEMES } from "@/lib/manches";
+import { SUGGESTIONS, TYPES_MANCHE, typeManche } from "@/lib/manches";
 import { revelationFaite, versChampParis } from "@/lib/revelation";
 
 export const metadata: Metadata = { title: "Organisation", robots: { index: false, follow: false } };
@@ -238,20 +238,19 @@ export default async function Organisation({
             <details className="mt-4 rounded-xl bg-creme p-3">
               <summary className="cursor-pointer text-sm font-semibold text-sapin">🧩 Manches d&apos;indices et mur</summary>
               <p className="mt-2 text-sm text-doux">
-                Pendant la soirée, lancez des manches : chaque Père Noël écrit à l&apos;avance un indice sur le thème, et chacun reçoit
-                celui de son Père Noël au lancement. Les conversations font le reste. À la fin, le mur affiche tous les indices
-                sans nom. Vous ne voyez jamais les indices ni qui les écrit.
+                Pendant la soirée, lancez des manches : chaque Père Noël écrit à l&apos;avance un indice, et chacun reçoit celui de son
+                Père Noël au lancement. Les conversations font le reste. À la fin, le mur affiche tous les indices et qui les a
+                reçus, sans jamais dire qui les a écrits. Vous ne voyez jamais les indices ni qui les écrit.
               </p>
               {manches.length === 0 ? (
-                <div className="mt-3">
-                  <BoutonAction action={creerManchesTypes.bind(null, jeton)} className="bouton w-full">Créer 3 manches (apéro, repas, dessert)</BoutonAction>
-                </div>
+                <p className="mt-3 rounded-xl bg-carte p-3 text-sm text-doux">Aucune manche pour l&apos;instant : ajoutez-en une ci-dessous, à partir d&apos;une suggestion ou à la main.</p>
               ) : (
                 <ul className="mt-3 space-y-2">
                   {manches.map((m) => (
                     <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-carte p-3 text-sm">
                       <span className="min-w-0 flex-1">
                         <span className="font-semibold">Manche {m.numero} · {m.theme}</span>
+                        <span className="block text-xs text-doux">{TYPES_MANCHE[typeManche(m.type)].emoji} {TYPES_MANCHE[typeManche(m.type)].libelle}</span>
                         <span className="block text-doux">{m._count.indices}/{groupe.participants.length} indices écrits{m.lanceeLe ? " · ✓ lancée" : ""}</span>
                       </span>
                       {m.lanceeLe && (
@@ -276,17 +275,50 @@ export default async function Organisation({
                 </ul>
               )}
               {manches.length < 8 && (
-                <div className="mt-3">
-                  <Formulaire action={ajouterManche.bind(null, jeton)} bouton="Ajouter la manche" boutonClass="bouton bouton-discret w-full" vider>
-                    <div>
-                      <label className="etiquette" htmlFor="theme-manche">Une manche de plus : son thème</label>
-                      <input id="theme-manche" name="theme" className="champ" list="themes-manches" maxLength={60} required placeholder="Une manie ou une habitude" />
-                      <datalist id="themes-manches">
-                        {THEMES.map((t) => <option key={t.theme} value={t.theme} />)}
-                      </datalist>
+                <>
+                  {(() => {
+                    const restantes = SUGGESTIONS.map((x, n) => ({ x, n })).filter(({ x }) => !manches.some((m) => m.theme.toLowerCase() === x.theme.toLowerCase()));
+                    return restantes.length > 0 ? (
+                      <div className="mt-4">
+                        <p className="text-sm font-semibold">💡 Suggestions de manches</p>
+                        <ul className="mt-2 space-y-2">
+                          {restantes.map(({ x, n }) => (
+                            <li key={x.theme} className="flex items-start gap-3 rounded-xl bg-carte p-3 text-sm">
+                              <span className="min-w-0 flex-1">
+                                <span className="font-semibold">{TYPES_MANCHE[x.type].emoji} {x.theme}</span>
+                                <span className="block text-doux">{x.aide}</span>
+                              </span>
+                              <BoutonAction action={ajouterMancheSuggeree.bind(null, jeton, n)} className="bouton bouton-discret !min-h-8 shrink-0 !px-3 text-sm">Ajouter</BoutonAction>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null;
+                  })()}
+                  <div className="mt-4">
+                    <p className="text-sm font-semibold">✏️ Ou inventez la vôtre</p>
+                    <div className="mt-2">
+                      <Formulaire action={ajouterManche.bind(null, jeton)} bouton="Ajouter la manche" boutonClass="bouton bouton-discret w-full" vider>
+                        <div>
+                          <label className="etiquette" htmlFor="theme-manche">Le thème</label>
+                          <input id="theme-manche" name="theme" className="champ" maxLength={60} required placeholder="Le pire cadeau jamais reçu" />
+                        </div>
+                        <div>
+                          <label className="etiquette" htmlFor="aide-manche">La consigne <span className="font-normal text-doux">(facultatif)</span></label>
+                          <textarea id="aide-manche" name="aide" rows={2} className="champ" maxLength={300} placeholder="Racontez, sans vous trahir, le plus mauvais cadeau que vous ayez reçu." />
+                        </div>
+                        <div>
+                          <label className="etiquette" htmlFor="type-manche">Sorte d&apos;indice</label>
+                          <select id="type-manche" name="type" className="champ" defaultValue="soi">
+                            <option value="soi">{TYPES_MANCHE.soi.emoji} {TYPES_MANCHE.soi.libelle}</option>
+                            <option value="tiers">{TYPES_MANCHE.tiers.emoji} {TYPES_MANCHE.tiers.libelle} (ni soi, ni sa personne tirée)</option>
+                            <option value="libre">{TYPES_MANCHE.libre.emoji} {TYPES_MANCHE.libre.libelle}</option>
+                          </select>
+                        </div>
+                      </Formulaire>
                     </div>
-                  </Formulaire>
-                </div>
+                  </div>
+                </>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-trait pt-3 text-sm">
                 <span className="min-w-0 flex-1">

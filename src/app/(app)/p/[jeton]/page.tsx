@@ -41,7 +41,7 @@ import { assurerNomsDeCode, nomVisible, participantOu404 } from "@/lib/acces";
 import { compteCourant } from "@/lib/compte/session";
 import { compteARebours, dateHeureLongue, dateLongue } from "@/lib/format";
 import { champsIdeeListe, marqueParticipant } from "@/lib/liste-rattachee";
-import { melangerStable } from "@/lib/manches";
+import { melangerStable, sujetsPossibles, typeManche } from "@/lib/manches";
 import { bilanPronostics, revelationFaite } from "@/lib/revelation";
 import { titreListe } from "@/lib/occasions";
 import { ordonner } from "@/lib/idees";
@@ -108,7 +108,7 @@ export default async function EspacePerso({
     prisma.question.findMany({
       where: { destinataireId: moi.id, OR: [{ mancheId: null }, { manche: { lanceeLe: { not: null } } }] },
       orderBy: { creeLe: "asc" },
-      include: { manche: { select: { numero: true, theme: true } } },
+      include: { manche: { select: { numero: true, theme: true } }, sujet: { select: { id: true, prenom: true, nomDeCode: true } } },
     }),
     prisma.question.findMany({ where: { pereId: moi.id }, orderBy: { creeLe: "asc" } }),
   ]);
@@ -143,13 +143,21 @@ export default async function EspacePerso({
 
   // 🧩 Les manches du groupe, mes indices pour chacune, et le mur (tous les indices, sans nom).
   const manches = moi.destinataireId ? await prisma.manche.findMany({ where: { groupeId: groupe.id }, orderBy: { numero: "asc" } }) : [];
-  const monIndiceDeManche = new Map(posees.filter((q) => q.mancheId).map((q) => [q.mancheId!, q.texte]));
+  const monIndiceDeManche = new Map(posees.filter((q) => q.mancheId).map((q) => [q.mancheId!, { texte: q.texte, sujetId: q.sujetId }]));
   const murOuvert = Boolean(moi.destinataireId) && (Boolean(groupe.murOuvertLe) || revelationFaite(groupe));
   const mur = murOuvert
     ? await prisma.question.findMany({
-        // Ni destinataire, ni auteur : seulement le texte, la manche, et « est-ce le mien ? ».
+        // Le texte, la manche, qui l'a REÇU et de qui il parle. ⚠️ Jamais l'auteur (hors « est-ce le mien ? ») :
+        // avec le destinataire, il dévoilerait tout le tirage.
         where: { indice: true, pere: { groupeId: groupe.id }, OR: [{ mancheId: null }, { manche: { lanceeLe: { not: null } } }] },
-        select: { id: true, texte: true, pereId: true, manche: { select: { numero: true, theme: true } }, pere: { select: { prenom: true } } },
+        select: {
+          id: true,
+          texte: true,
+          pereId: true,
+          manche: { select: { numero: true, theme: true } },
+          destinataire: { select: { id: true, prenom: true, nomDeCode: true } },
+          sujet: { select: { prenom: true, nomDeCode: true } },
+        },
       })
     : [];
 
@@ -325,7 +333,7 @@ export default async function EspacePerso({
                   {m.lanceeLe ? (
                     <p className="mt-2 text-sm">
                       {monIndiceDeManche.has(m.id) ? (
-                        <>✓ Lancée, votre indice est parti : « {monIndiceDeManche.get(m.id)} »</>
+                        <>✓ Lancée, votre indice est parti : « {monIndiceDeManche.get(m.id)!.texte} »</>
                       ) : (
                         <span className="text-doux">Lancée sans indice de votre part.</span>
                       )}
@@ -333,7 +341,21 @@ export default async function EspacePerso({
                   ) : (
                     <div className="mt-2">
                       <Formulaire key={m.id} action={ecrireIndiceManche.bind(null, jeton, m.id)} bouton={monIndiceDeManche.has(m.id) ? "Modifier mon indice" : "Enregistrer mon indice"} boutonClass="bouton bouton-discret !min-h-9 text-sm" className="space-y-2">
-                        <textarea name="texte" rows={2} className="champ" maxLength={200} defaultValue={monIndiceDeManche.get(m.id) ?? ""} placeholder="Un indice sur vous, sans vous trahir…" aria-label={`Votre indice pour la manche ${m.numero}`} />
+                        {typeManche(m.type) === "tiers" && moi.destinataireId && (
+                          <div>
+                            <label className="etiquette" htmlFor={`sujet-${m.id}`}>Cet indice parle de…</label>
+                            <select id={`sujet-${m.id}`} name="sujet" className="champ" defaultValue={monIndiceDeManche.get(m.id)?.sujetId ?? ""} required>
+                              <option value="" disabled>Choisir quelqu&apos;un du groupe</option>
+                              {sujetsPossibles(autres, moi.id, moi.destinataireId)
+                                .sort((a, b) => nomVisible(a, anonyme).localeCompare(nomVisible(b, anonyme), "fr"))
+                                .map((x) => (
+                                  <option key={x.id} value={x.id}>{nomVisible(x, anonyme)}</option>
+                                ))}
+                            </select>
+                            <p className="mt-1 text-xs text-doux">Ni vous, ni la personne à qui vous offrez : elle recevra cet indice et saura que cette personne n&apos;est pas son Père Noël.</p>
+                          </div>
+                        )}
+                        <textarea name="texte" rows={2} className="champ" maxLength={200} defaultValue={monIndiceDeManche.get(m.id)?.texte ?? ""} placeholder={typeManche(m.type) === "tiers" ? "Un détail marrant sur cette personne…" : "Un indice sur vous, sans vous trahir…"} aria-label={`Votre indice pour la manche ${m.numero}`} />
                       </Formulaire>
                     </div>
                   )}
@@ -441,7 +463,13 @@ export default async function EspacePerso({
           <ol className="mt-3 space-y-2">
             {indicesRecus.map((q, n) => (
               <li key={q.id} className="rounded-xl bg-creme p-3 text-sm">
-                <span className="font-semibold text-cerise">{q.manche ? `Manche ${q.manche.numero} · ${q.manche.theme} :` : `Indice n° ${n + 1} :`}</span> {q.texte}
+                <span className="font-semibold text-cerise">{q.manche ? `Manche ${q.manche.numero} · ${q.manche.theme} :` : `Indice n° ${n + 1} :`}</span>
+                {q.sujet && <span className="font-semibold"> (à propos de {nomVisible(q.sujet, anonyme)})</span>} {q.texte}
+                {q.sujet && (
+                  <span className="mt-1 block text-xs font-medium text-sapin">
+                    👉 {nomVisible(q.sujet, anonyme)} n&apos;a pas écrit cet indice : ce n&apos;est donc pas votre Père Noël.
+                  </span>
+                )}
               </li>
             ))}
           </ol>
@@ -453,8 +481,8 @@ export default async function EspacePerso({
         <section className="carte space-y-3">
           <h2 className="font-titre text-xl font-semibold">🧩 Le mur d&apos;indices</h2>
           <p className="text-sm text-doux">
-            Tous les indices du groupe, sans nom. Qui a écrit quoi ? Discutez, soupçonnez, interrogez-vous les uns les autres…
-            {revelationFaite(groupe) && !anonyme ? " La révélation a eu lieu : les auteurs sont maintenant indiqués." : ""}
+            Tous les indices du groupe, avec la personne qui les a reçus, mais jamais leur auteur. Qui a écrit quoi ? Discutez,
+            soupçonnez, éliminez : celui qui a écrit un indice sur quelqu&apos;un d&apos;autre n&apos;est ni cette personne, ni celle qui le reçoit.
           </p>
           {[...new Map(mur.map((q) => [q.manche ? `${q.manche.numero}` : "libre", q.manche ? `Manche ${q.manche.numero} · ${q.manche.theme}` : "Indices libres"])).entries()]
             .sort(([a], [b]) => (a === "libre" ? 99 : Number(a)) - (b === "libre" ? 99 : Number(b)))
@@ -464,9 +492,12 @@ export default async function EspacePerso({
                 <ul className="space-y-2">
                   {melangerStable(mur.filter((q) => (q.manche ? `${q.manche.numero}` : "libre") === cle)).map((q) => (
                     <li key={q.id} className="rounded-xl bg-creme p-3 text-sm">
+                      <span className="block text-xs font-semibold text-doux">
+                        Reçu par {q.destinataire.id === moi.id ? "vous" : nomVisible(q.destinataire, anonyme)}
+                        {q.sujet && <> · à propos de {nomVisible(q.sujet, anonyme)}</>}
+                      </span>
                       « {q.texte} »
                       {q.pereId === moi.id && <span className="ml-2 text-xs font-medium text-sapin">✍️ Le vôtre</span>}
-                      {revelationFaite(groupe) && !anonyme && q.pereId !== moi.id && <span className="ml-2 text-xs text-doux">— {q.pere.prenom}</span>}
                     </li>
                   ))}
                 </ul>

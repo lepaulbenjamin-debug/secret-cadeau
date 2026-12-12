@@ -94,6 +94,8 @@ model Participant {
   reservations    Souhait[]  @relation("Reservation")
   questionsPosees Question[] @relation("Pere")
   questionsRecues Question[] @relation("Destinataire")
+  /// Les indices « sur quelqu'un d'autre » qui parlent de lui.
+  indicesSur      Question[] @relation("Sujet")
   rappels         Rappel[]
   abonnementsPush AbonnementPush[]
   exclusionsA     Exclusion[] @relation("ExclusionA")
@@ -158,6 +160,9 @@ model Question {
   /// Un indice écrit POUR UNE MANCHE : livré à la personne tirée au lancement de la manche.
   mancheId       String?
   manche         Manche?     @relation(fields: [mancheId], references: [id], onDelete: Cascade)
+  /// Manche « sur quelqu'un d'autre » : de qui parle l'indice (ni son auteur, ni la personne qui le reçoit).
+  sujetId        String?
+  sujet          Participant? @relation("Sujet", fields: [sujetId], references: [id], onDelete: Cascade)
   creeLe         DateTime    @default(now())
 
   @@unique([pereId, mancheId])
@@ -174,8 +179,10 @@ model Manche {
   groupe   Groupe     @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   numero   Int
   theme    String
-  /// Une phrase pour aider à écrire l'indice.
+  /// La consigne, pour aider à écrire l'indice.
   aide     String     @default("")
+  /// « soi » : un indice sur soi · « tiers » : sur quelqu'un d'autre (ni soi, ni sa personne tirée) · « libre ».
+  type     String     @default("libre")
   lanceeLe DateTime?
   indices  Question[]
 

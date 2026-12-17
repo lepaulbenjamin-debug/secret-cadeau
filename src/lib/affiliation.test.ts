@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { affiliationActive, deplierLienCourt, lienAffiche } from "./affiliation";
+import { affiliationActive, philibertActif, deplierLienCourt, lienAffiche } from "./affiliation";
 
 const env = { AMAZON_TAG_FR: "quioffre-21" };
 
@@ -61,4 +61,13 @@ test("lien court qui ne mène pas chez Amazon, ou réseau en panne : lien d'orig
 test("lien court mort qui renvoie sur l'accueil d'Amazon : lien d'origine", async () => {
   const accueil = (async () => new Response(null, { status: 302, headers: { location: "http://www.amazon.com/" } })) as unknown as typeof fetch;
   assert.equal(await deplierLienCourt("https://amzn.to/mort", accueil), "https://amzn.to/mort");
+});
+
+test("Philibert : notre identifiant ae, celui d'un autre remplacé", () => {
+  assert.equal(lienAffiche("https://www.philibertnet.com/fr/jeux/123-catan.html", {}).url, "https://www.philibertnet.com/fr/jeux/123-catan.html?ae=1426");
+  assert.equal(lienAffiche("https://philibertnet.com/fr/x.html?ae=999&q=1", {}).url, "https://philibertnet.com/fr/x.html?ae=1426&q=1");
+  assert.equal(lienAffiche("https://www.philibertnet.com/fr/x.html", {}).affilie, true);
+  assert.equal(lienAffiche("https://philibertnet.com.arnaque.fr/x", {}).affilie, false);
+  assert.equal(lienAffiche("https://www.philibertnet.com/fr/x.html", { PHILIBERT_AE: "" }).affilie, false);
+  assert.ok(philibertActif({}) && !philibertActif({ PHILIBERT_AE: "x&y" }));
 });

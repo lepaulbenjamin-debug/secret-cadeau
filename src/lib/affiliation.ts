@@ -16,7 +16,29 @@
  *   amazon.com   → AMAZON_TAG_COM
  *
  * Sans variable pour une boutique, le lien est laissé tel quel.
+ *
+ * Philibert (philibertnet.com, jeux de société) : programme d'affiliation par
+ * paramètre `ae` (ex. `?ae=1426`). Cet identifiant est public (il figure dans
+ * chaque lien), il est donc fixé ici ; `PHILIBERT_AE` le remplace, et une
+ * valeur vide le désactive.
  */
+
+const AE_PHILIBERT = "1426";
+const HOTE_PHILIBERT = /^(?:www\.)?philibertnet\.com$/i;
+
+export function estLienPhilibert(lien: string): boolean {
+  try {
+    return HOTE_PHILIBERT.test(new URL(lien).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function aePhilibert(env: Env): string | null {
+  const v = (env.PHILIBERT_AE ?? AE_PHILIBERT).trim();
+  return /^\d{1,10}$/.test(v) ? v : null;
+}
+
 
 const HOTE_AMAZON = /^(?:www\.|m\.|smile\.)?amazon\.((?:com?\.)?[a-z]{2,3})$/i;
 const HOTES_COURTS = new Set(["amzn.eu", "amzn.to", "a.co", "amzn.com"]);
@@ -66,6 +88,10 @@ export function asinDe(lien: string): string | null {
 }
 
 /** Y a-t-il au moins un identifiant configuré ? (pour afficher la mention obligatoire) */
+export function philibertActif(env: Env = process.env): boolean {
+  return aePhilibert(env) !== null;
+}
+
 export function affiliationActive(env: Env = process.env): boolean {
   return Object.keys(env).some((k) => k.startsWith("AMAZON_TAG_") && env[k]?.trim());
 }
@@ -75,6 +101,14 @@ export function affiliationActive(env: Env = process.env): boolean {
  * configurée, sinon inchangé.
  */
 export function lienAffiche(lien: string, env: Env = process.env): { url: string; affilie: boolean } {
+  if (estLienPhilibert(lien)) {
+    const ae = aePhilibert(env);
+    if (!ae) return { url: lien, affilie: false };
+    const u = new URL(lien);
+    u.protocol = "https:";
+    u.searchParams.set("ae", ae); // remplace l'identifiant d'un tiers
+    return { url: u.toString(), affilie: true };
+  }
   const boutique = boutiqueAmazon(lien);
   const tag = boutique && identifiant(boutique, env);
   if (!boutique || !tag) return { url: lien, affilie: false };

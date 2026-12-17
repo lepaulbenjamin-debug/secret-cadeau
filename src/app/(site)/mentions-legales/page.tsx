@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { Article } from "@/components/site/article";
-import { affiliationActive, MENTION_AMAZON } from "@/lib/affiliation";
+import { affiliationActive, MENTION_AMAZON, philibertActif } from "@/lib/affiliation";
 import { EDITEUR } from "@/lib/editeur";
 import { guide } from "@/lib/guides";
 
@@ -39,12 +39,23 @@ export default function MentionsLegales() {
       </p>
       <p>La base de données est hébergée par Neon (neon.tech), dans la région de Francfort (Union européenne).</p>
 
+      {philibertActif() && !affiliationActive() && (
+        <>
+          <h2>Liens d&apos;affiliation</h2>
+          <p>
+            Les liens Philibert ajoutés aux listes d&apos;envies portent notre identifiant d&apos;affilié ; cela ne change rien au prix
+            payé.
+          </p>
+        </>
+      )}
+
       {affiliationActive() && (
         <>
           <h2>Liens d&apos;affiliation</h2>
           <p>
             {MENTION_AMAZON} Les liens Amazon ajoutés aux listes d&apos;envies peuvent porter notre identifiant Partenaires ;
             cela ne change rien au prix payé.
+            {philibertActif() && " Il en va de même pour les liens Philibert (jeux de société), qui portent notre identifiant d'affilié."}
           </p>
         </>
       )}
